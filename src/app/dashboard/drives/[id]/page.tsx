@@ -34,6 +34,7 @@ import { Badge } from "@/components/ui/Badge";
 import { ShinyCTA } from "@/components/ui/ShinyCTA";
 import { Modal } from "@/components/ui/Modal";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
+import { CompanyLogo } from "@/components/shared/CompanyLogo";
 import { useToast } from "@/context/ToastContext";
 import {
   RecruitmentDrive,
@@ -208,16 +209,11 @@ export default function StudentDriveDetailPage({
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="flex items-start gap-4 min-w-0">
               <div className="w-16 h-16 rounded-2xl bg-muted border border-border overflow-hidden shrink-0 p-1.5 flex items-center justify-center">
-                {drive.companyLogo ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={drive.companyLogo}
-                    alt={drive.company}
-                    className="w-full h-full object-contain"
-                  />
-                ) : (
-                  <Building2 className="w-8 h-8 text-muted-foreground" />
-                )}
+                <CompanyLogo
+                  src={drive.companyLogo}
+                  company={drive.company}
+                  iconClassName="w-8 h-8 text-muted-foreground"
+                />
               </div>
 
               <div className="min-w-0 space-y-1">

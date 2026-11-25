@@ -10,7 +10,7 @@ interface CareerDNACoreProps {
   reducedMotion?: boolean;
 }
 
-export function CareerDNACore({
+export const CareerDNACore = React.memo(function CareerDNACore({
   isHovered,
   onHover,
   onClick,
@@ -95,4 +95,4 @@ export function CareerDNACore({
       </div>
     </div>
   );
-}
+});

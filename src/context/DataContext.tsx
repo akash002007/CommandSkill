@@ -1,6 +1,15 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { usePathname } from "next/navigation";
 import {
   Internship,
   Application,
@@ -16,22 +25,9 @@ import {
   CompanyInfo,
   RecruiterNotificationItem,
   RecruiterInterview,
+  StudentProfile,
 } from "@/types";
-import { mockInternships } from "@/data/mock-internships";
-import { initialMockApplications } from "@/data/mock-applications";
-import { initialMockConversations } from "@/data/mock-messages";
-import { initialMockCommunities } from "@/data/mock-communities";
-import { initialMockNotifications } from "@/data/mock-notifications";
-import { defaultStudentUser } from "@/data/mock-users";
-import {
-  initialMockRecruiterInternships,
-  initialMockRecruiterApplicants,
-  initialMockRecruiterStudents,
-  initialMockRecruiterConversations,
-  initialMockRecruiterNotifications,
-  initialMockCompanyInfo,
-  initialMockRecruiterInterviews,
-} from "@/data/mock-recruiter-data";
+import { useAuth } from "./AuthContext";
 import { useToast } from "./ToastContext";
 
 interface DataContextType {
@@ -113,45 +109,131 @@ interface DataContextType {
   completeInterview: (id: string, feedback?: string) => void;
 }
 
+const DEFAULT_EMPTY_COMPANY: CompanyInfo = {
+  id: "comp_stripe",
+  name: "Stripe",
+  logo: "https://upload.wikimedia.org/wikipedia/commons/b/ba/Stripe_Logo%2C_revised_2016.svg",
+  industry: "Financial Infrastructure",
+  website: "https://stripe.com",
+  location: "San Francisco, CA",
+  companySize: "5,000+ employees",
+  foundedYear: 2010,
+  tagline: "Financial infrastructure for the internet",
+  description: "",
+  about: "",
+  perks: [],
+  techStack: [],
+  socialLinks: {},
+};
+
 const DataContext = createContext<DataContextType | undefined>(undefined);
 
+let cachedRecruiterDataPromise: Promise<typeof import("@/data/mock-recruiter-data")> | null = null;
+function loadRecruiterDataModule() {
+  if (!cachedRecruiterDataPromise) {
+    cachedRecruiterDataPromise = import("@/data/mock-recruiter-data").catch((err) => {
+      cachedRecruiterDataPromise = null;
+      throw err;
+    });
+  }
+  return cachedRecruiterDataPromise;
+}
+
+let cachedStudentDataPromise: Promise<
+  [
+    typeof import("@/data/mock-internships"),
+    typeof import("@/data/mock-applications"),
+    typeof import("@/data/mock-messages"),
+    typeof import("@/data/mock-communities"),
+    typeof import("@/data/mock-notifications"),
+    typeof import("@/data/mock-users"),
+  ]
+> | null = null;
+function loadStudentDataModules() {
+  if (!cachedStudentDataPromise) {
+    cachedStudentDataPromise = Promise.all([
+      import("@/data/mock-internships"),
+      import("@/data/mock-applications"),
+      import("@/data/mock-messages"),
+      import("@/data/mock-communities"),
+      import("@/data/mock-notifications"),
+      import("@/data/mock-users"),
+    ]).catch((err) => {
+      cachedStudentDataPromise = null;
+      throw err;
+    });
+  }
+  return cachedStudentDataPromise;
+}
+
 export function DataProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname() || "";
+  const { user, role, isAuthenticated, updateStudentProfile } = useAuth();
   const { success, info } = useToast();
 
-  // Student states
-  const [internships, setInternships] = useState<Internship[]>(mockInternships);
+  // Student states (lazily hydrated only inside workspace routes / authenticated sessions)
+  const [internships, setInternships] = useState<Internship[]>([]);
   const [savedInternshipIds, setSavedInternshipIds] = useState<string[]>(["intern_1", "intern_5"]);
-  const [applications, setApplications] = useState<Application[]>(initialMockApplications);
-  const [conversations, setConversations] = useState<Conversation[]>(initialMockConversations);
+  const [applications, setApplications] = useState<Application[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string>("conv_1");
-  const [communities, setCommunities] = useState<Community[]>(initialMockCommunities);
-  const [notifications, setNotifications] = useState<NotificationItem[]>(initialMockNotifications);
-  const [projects, setProjects] = useState<Project[]>(defaultStudentUser.projects);
+  const [communities, setCommunities] = useState<Community[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [localProjects, setLocalProjects] = useState<Project[]>([]);
 
   // Recruiter states
-  const [recruiterInternships, setRecruiterInternships] = useState<RecruiterInternship[]>(
-    initialMockRecruiterInternships
-  );
-  const [recruiterApplicants, setRecruiterApplicants] = useState<RecruiterApplicant[]>(
-    initialMockRecruiterApplicants
-  );
-  const [recruiterStudents, setRecruiterStudents] = useState<RecruiterStudentCandidate[]>(
-    initialMockRecruiterStudents
-  );
-  const [recruiterConversations, setRecruiterConversations] = useState<Conversation[]>(
-    initialMockRecruiterConversations
-  );
+  const [recruiterInternships, setRecruiterInternships] = useState<RecruiterInternship[]>([]);
+  const [recruiterApplicants, setRecruiterApplicants] = useState<RecruiterApplicant[]>([]);
+  const [recruiterStudents, setRecruiterStudents] = useState<RecruiterStudentCandidate[]>([]);
+  const [recruiterConversations, setRecruiterConversations] = useState<Conversation[]>([]);
   const [activeRecruiterConversationId, setActiveRecruiterConversationId] = useState<string>("rec_conv_1");
-  const [recruiterCompany, setRecruiterCompany] = useState<CompanyInfo>(initialMockCompanyInfo);
-  const [recruiterNotifications, setRecruiterNotifications] = useState<RecruiterNotificationItem[]>(
-    initialMockRecruiterNotifications
-  );
-  const [recruiterInterviews, setRecruiterInterviews] = useState<RecruiterInterview[]>(
-    initialMockRecruiterInterviews
-  );
+  const [recruiterCompany, setRecruiterCompany] = useState<CompanyInfo>(DEFAULT_EMPTY_COMPANY);
+  const [recruiterNotifications, setRecruiterNotifications] = useState<RecruiterNotificationItem[]>([]);
+  const [recruiterInterviews, setRecruiterInterviews] = useState<RecruiterInterview[]>([]);
 
-  // Sync to local storage where helpful
+  const studentLoadedRef = useRef(false);
+  const recruiterLoadedRef = useRef(false);
+  const touchedRef = useRef<Set<string>>(new Set());
+  const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+
+  // Refs for latest state inside stable callbacks
+  const userRef = useRef(user);
+  userRef.current = user;
+  const isStudentUser = Boolean(user && (user.role || "").toLowerCase() === "student");
+  const isStudentUserRef = useRef(isStudentUser);
+  isStudentUserRef.current = isStudentUser;
+
+  const applicationsRef = useRef(applications);
+  applicationsRef.current = applications;
+  const savedIdsRef = useRef(savedInternshipIds);
+  savedIdsRef.current = savedInternshipIds;
+  const conversationsRef = useRef(conversations);
+  conversationsRef.current = conversations;
+  const recruiterConversationsRef = useRef(recruiterConversations);
+  recruiterConversationsRef.current = recruiterConversations;
+  const recruiterCompanyRef = useRef(recruiterCompany);
+  recruiterCompanyRef.current = recruiterCompany;
+
+  // Cleanup any pending reply timers on unmount
   useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      timers.forEach((t) => clearTimeout(t));
+      timers.clear();
+    };
+  }, []);
+
+  // Load saved internships from localStorage once on workspace visit
+  useEffect(() => {
+    if (
+      !isAuthenticated &&
+      !pathname.startsWith("/dashboard") &&
+      !pathname.startsWith("/college") &&
+      !pathname.startsWith("/admin")
+    ) {
+      return;
+    }
+
     try {
       const storedSaved = localStorage.getItem("commandskill_saved_internships");
       if (storedSaved) {
@@ -160,92 +242,190 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
-  }, []);
 
-  // Student Methods
-  const toggleSaveInternship = (id: string) => {
-    setSavedInternshipIds((prev) => {
-      const isSaved = prev.includes(id);
-      const updated = isSaved ? prev.filter((item) => item !== id) : [...prev, id];
-      try {
-        localStorage.setItem("commandskill_saved_internships", JSON.stringify(updated));
-      } catch {
-        // ignore
-      }
-      if (isSaved) {
-        info("Removed from saved internships");
-      } else {
-        success("Saved to your bookmarks");
-      }
-      return updated;
-    });
-  };
+    const normRole = (role || "STUDENT").toUpperCase();
+    const isNonStudentRole =
+      normRole === "PLATFORM_ADMIN" ||
+      normRole === "ADMIN" ||
+      normRole === "COLLEGE_ADMIN" ||
+      pathname.startsWith("/admin") ||
+      pathname.startsWith("/college");
 
-  const isInternshipSaved = (id: string) => savedInternshipIds.includes(id);
+    const needsRecruiter =
+      normRole === "RECRUITER" ||
+      normRole === "COMPANY_ADMIN" ||
+      pathname.startsWith("/dashboard/recruiter");
 
-  const hasAppliedToInternship = (internshipId: string) => {
-    return applications.some((app) => app.internshipId === internshipId);
-  };
+    const needsStudent = !needsRecruiter && !isNonStudentRole;
 
-  const applyToInternship = (internship: Internship, note?: string): boolean => {
-    if (hasAppliedToInternship(internship.id)) {
-      info("You have already submitted an application for this position");
-      return false;
+    let cancelled = false;
+
+    if (needsRecruiter && !recruiterLoadedRef.current) {
+      loadRecruiterDataModule()
+        .then((m) => {
+          if (cancelled) return;
+          recruiterLoadedRef.current = true;
+          if (!touchedRef.current.has("recruiterInternships")) {
+            setRecruiterInternships(m.initialMockRecruiterInternships);
+          }
+          if (!touchedRef.current.has("recruiterApplicants")) {
+            setRecruiterApplicants(m.initialMockRecruiterApplicants);
+          }
+          if (!touchedRef.current.has("recruiterStudents")) {
+            setRecruiterStudents(m.initialMockRecruiterStudents);
+          }
+          if (!touchedRef.current.has("recruiterConversations")) {
+            setRecruiterConversations(m.initialMockRecruiterConversations);
+          }
+          if (!touchedRef.current.has("recruiterCompany")) {
+            setRecruiterCompany(m.initialMockCompanyInfo);
+          }
+          if (!touchedRef.current.has("recruiterNotifications")) {
+            setRecruiterNotifications(m.initialMockRecruiterNotifications);
+          }
+          if (!touchedRef.current.has("recruiterInterviews")) {
+            setRecruiterInterviews(m.initialMockRecruiterInterviews);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            recruiterLoadedRef.current = false;
+          }
+        });
     }
 
-    const newApp: Application = {
-      id: `app_${Date.now()}`,
-      internshipId: internship.id,
-      company: internship.company,
-      companyLogo: internship.companyLogo,
-      role: internship.title,
-      appliedDate: new Date().toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      }),
-      status: "Applied",
-      location: internship.location,
-      workType: internship.workType,
-      stipend: internship.stipend,
-      nextStep: "Application submitted via CommandSkill Fast-Track",
-      notes: note || undefined,
+    if (needsStudent && !studentLoadedRef.current) {
+      loadStudentDataModules()
+        .then(([internM, appM, msgM, commM, notifM, userM]) => {
+          if (cancelled) return;
+          studentLoadedRef.current = true;
+          if (!touchedRef.current.has("internships")) setInternships(internM.mockInternships);
+          if (!touchedRef.current.has("applications")) setApplications(appM.initialMockApplications);
+          if (!touchedRef.current.has("conversations")) setConversations(msgM.initialMockConversations);
+          if (!touchedRef.current.has("communities")) setCommunities(commM.initialMockCommunities);
+          if (!touchedRef.current.has("notifications")) setNotifications(notifM.initialMockNotifications);
+          if (!touchedRef.current.has("localProjects")) setLocalProjects(userM.defaultStudentUser.projects);
+        })
+        .catch(() => {
+          if (!cancelled) {
+            studentLoadedRef.current = false;
+          }
+        });
+    }
+
+    return () => {
+      cancelled = true;
     };
+  }, [isAuthenticated, pathname, role]);
 
-    setApplications((prev) => [newApp, ...prev]);
+  const projects = useMemo(
+    () => (isStudentUser ? ((user as StudentProfile).projects ?? []) : localProjects),
+    [isStudentUser, user, localProjects]
+  );
 
-    // Also push a notification
-    const newNotif: NotificationItem = {
-      id: `notif_${Date.now()}`,
-      type: "application",
-      title: `Applied to ${internship.company}`,
-      description: `Your application for ${internship.title} has been logged in your tracker.`,
-      timestamp: "Just now",
-      isRead: false,
-      actionUrl: "/dashboard/applications",
-    };
-    setNotifications((prev) => [newNotif, ...prev]);
+  // Student Methods
+  const toggleSaveInternship = useCallback(
+    (id: string) => {
+      setSavedInternshipIds((prev) => {
+        const isSaved = prev.includes(id);
+        const updated = isSaved ? prev.filter((item) => item !== id) : [...prev, id];
+        try {
+          localStorage.setItem("commandskill_saved_internships", JSON.stringify(updated));
+        } catch {
+          // ignore
+        }
+        if (isSaved) {
+          info("Removed from saved internships");
+        } else {
+          success("Saved to your bookmarks");
+        }
+        return updated;
+      });
+    },
+    [info, success]
+  );
 
-    success(`Successfully applied to ${internship.company}!`);
-    return true;
-  };
+  const isInternshipSaved = useCallback(
+    (id: string) => savedIdsRef.current.includes(id),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [savedInternshipIds]
+  );
 
-  const updateApplicationStatus = (appId: string, status: ApplicationStatus) => {
-    setApplications((prev) =>
-      prev.map((app) => (app.id === appId ? { ...app, status } : app))
-    );
-    success(`Application updated to ${status}`);
-  };
+  const hasAppliedToInternship = useCallback(
+    (internshipId: string) => applicationsRef.current.some((app) => app.internshipId === internshipId),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [applications]
+  );
 
-  const sendMessage = (conversationId: string, text: string) => {
+  const applyToInternship = useCallback(
+    (internship: Internship, note?: string): boolean => {
+      if (applicationsRef.current.some((app) => app.internshipId === internship.id)) {
+        info("You have already submitted an application for this position");
+        return false;
+      }
+
+      const newApp: Application = {
+        id: `app_${Date.now()}`,
+        internshipId: internship.id,
+        company: internship.company,
+        companyLogo: internship.companyLogo,
+        role: internship.title,
+        appliedDate: new Date().toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        }),
+        status: "Applied",
+        location: internship.location,
+        workType: internship.workType,
+        stipend: internship.stipend,
+        nextStep: "Application submitted via CommandSkill Fast-Track",
+        notes: note || undefined,
+      };
+
+      touchedRef.current.add("applications");
+      touchedRef.current.add("notifications");
+      setApplications((prev) => [newApp, ...prev]);
+
+      const newNotif: NotificationItem = {
+        id: `notif_${Date.now()}`,
+        type: "application",
+        title: `Applied to ${internship.company}`,
+        description: `Your application for ${internship.title} has been logged in your tracker.`,
+        timestamp: "Just now",
+        isRead: false,
+        actionUrl: "/dashboard/applications",
+      };
+      setNotifications((prev) => [newNotif, ...prev]);
+
+      success(`Successfully applied to ${internship.company}!`);
+      return true;
+    },
+    [info, success]
+  );
+
+  const updateApplicationStatus = useCallback(
+    (appId: string, status: ApplicationStatus) => {
+      touchedRef.current.add("applications");
+      setApplications((prev) =>
+        prev.map((app) => (app.id === appId ? { ...app, status } : app))
+      );
+      success(`Application updated to ${status}`);
+    },
+    [success]
+  );
+
+  const sendMessage = useCallback((conversationId: string, text: string) => {
     if (!text.trim()) return;
+    touchedRef.current.add("conversations");
 
     const newMsg = {
       id: `msg_${Date.now()}`,
       conversationId,
       senderId: "student_01",
       senderName: "Alex Rivera",
-      senderAvatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
+      senderAvatar:
+        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
       content: text.trim(),
       timestamp: "Just now",
       isSelf: true,
@@ -268,15 +448,18 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       })
     );
 
-    setTimeout(() => {
-      const activeConv = conversations.find((c) => c.id === conversationId);
+    const timer = setTimeout(() => {
+      timersRef.current.delete(timer);
+      const activeConv = conversationsRef.current.find((c) => c.id === conversationId);
       if (!activeConv) return;
 
       let replyText = "Thanks for the message! Let's connect soon.";
       if (activeConv.participant.type === "recruiter") {
-        replyText = "Thanks for reaching out, Alex! I've flagged your portfolio for our engineering hiring manager. Talk soon!";
+        replyText =
+          "Thanks for reaching out, Alex! I've flagged your portfolio for our engineering hiring manager. Talk soon!";
       } else if (activeConv.participant.type === "mentor") {
-        replyText = "Great point. Keep iterating on your project demos and focus on system architecture trade-offs!";
+        replyText =
+          "Great point. Keep iterating on your project demos and focus on system architecture trade-offs!";
       } else {
         replyText = "Awesome, let's sync up on Discord later today!";
       }
@@ -309,30 +492,36 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         })
       );
     }, 1200);
-  };
+    timersRef.current.add(timer);
+  }, []);
 
-  const toggleJoinCommunity = (communityId: string) => {
-    setCommunities((prev) =>
-      prev.map((comm) => {
-        if (comm.id === communityId) {
-          const nextState = !comm.isJoined;
-          if (nextState) {
-            success(`Joined ${comm.name}`);
-          } else {
-            info(`Left ${comm.name}`);
+  const toggleJoinCommunity = useCallback(
+    (communityId: string) => {
+      touchedRef.current.add("communities");
+      setCommunities((prev) =>
+        prev.map((comm) => {
+          if (comm.id === communityId) {
+            const nextState = !comm.isJoined;
+            if (nextState) {
+              success(`Joined ${comm.name}`);
+            } else {
+              info(`Left ${comm.name}`);
+            }
+            return {
+              ...comm,
+              isJoined: nextState,
+              membersCount: nextState ? comm.membersCount + 1 : comm.membersCount - 1,
+            };
           }
-          return {
-            ...comm,
-            isJoined: nextState,
-            membersCount: nextState ? comm.membersCount + 1 : comm.membersCount - 1,
-          };
-        }
-        return comm;
-      })
-    );
-  };
+          return comm;
+        })
+      );
+    },
+    [info, success]
+  );
 
-  const upvotePost = (communityId: string, postId: string) => {
+  const upvotePost = useCallback((communityId: string, postId: string) => {
+    touchedRef.current.add("communities");
     setCommunities((prev) =>
       prev.map((comm) => {
         if (comm.id === communityId) {
@@ -354,214 +543,263 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         return comm;
       })
     );
-  };
+  }, []);
 
-  const createPost = (
-    communityId: string,
-    title: string,
-    content: string,
-    tags: string[]
-  ) => {
-    const newPost = {
-      id: `post_${Date.now()}`,
-      author: {
-        name: "Alex Rivera",
-        avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-        headline: "CS Junior @ Stanford",
-      },
-      title,
-      content,
-      timestamp: "Just now",
-      upvotes: 1,
-      hasUpvoted: true,
-      commentCount: 0,
-      tags,
-    };
+  const createPost = useCallback(
+    (communityId: string, title: string, content: string, tags: string[]) => {
+      touchedRef.current.add("communities");
+      const newPost = {
+        id: `post_${Date.now()}`,
+        author: {
+          name: "Alex Rivera",
+          avatar:
+            "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
+          headline: "CS Junior @ Stanford",
+        },
+        title,
+        content,
+        timestamp: "Just now",
+        upvotes: 1,
+        hasUpvoted: true,
+        commentCount: 0,
+        tags,
+      };
 
-    setCommunities((prev) =>
-      prev.map((comm) => {
-        if (comm.id === communityId) {
-          return {
-            ...comm,
-            activeDiscussions: comm.activeDiscussions + 1,
-            posts: [newPost, ...comm.posts],
-          };
-        }
-        return comm;
-      })
-    );
+      setCommunities((prev) =>
+        prev.map((comm) => {
+          if (comm.id === communityId) {
+            return {
+              ...comm,
+              activeDiscussions: comm.activeDiscussions + 1,
+              posts: [newPost, ...comm.posts],
+            };
+          }
+          return comm;
+        })
+      );
 
-    success("Post published to community!");
-  };
+      success("Post published to community!");
+    },
+    [success]
+  );
 
-  const markNotificationAsRead = (id: string) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
-    );
-  };
+  const markNotificationAsRead = useCallback((id: string) => {
+    touchedRef.current.add("notifications");
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+  }, []);
 
-  const markAllNotificationsAsRead = () => {
+  const markAllNotificationsAsRead = useCallback(() => {
+    touchedRef.current.add("notifications");
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
     success("All notifications marked as read");
-  };
+  }, [success]);
 
-  const clearNotifications = () => {
+  const clearNotifications = useCallback(() => {
+    touchedRef.current.add("notifications");
     setNotifications([]);
     info("Notifications cleared");
-  };
+  }, [info]);
 
-  const unreadNotificationsCount = notifications.filter((n) => !n.isRead).length;
+  const unreadNotificationsCount = useMemo(
+    () => notifications.filter((n) => !n.isRead).length,
+    [notifications]
+  );
 
-  const addProject = (proj: Omit<Project, "id">) => {
-    const newProject: Project = {
-      ...proj,
-      id: `proj_${Date.now()}`,
-    };
-    setProjects((prev) => [newProject, ...prev]);
-    success("Project added to profile!");
-  };
+  const addProject = useCallback(
+    (proj: Omit<Project, "id">) => {
+      const newProject: Project = {
+        ...proj,
+        id: `proj_${Date.now()}`,
+      };
+      if (isStudentUserRef.current && userRef.current) {
+        const current = (userRef.current as StudentProfile).projects ?? [];
+        updateStudentProfile({ projects: [newProject, ...current] });
+      } else {
+        touchedRef.current.add("localProjects");
+        setLocalProjects((prev) => [newProject, ...prev]);
+      }
+      success("Project added to profile!");
+    },
+    [success, updateStudentProfile]
+  );
 
-  const removeProject = (projectId: string) => {
-    setProjects((prev) => prev.filter((p) => p.id !== projectId));
-    info("Project removed from profile");
-  };
+  const removeProject = useCallback(
+    (projectId: string) => {
+      if (isStudentUserRef.current && userRef.current) {
+        const current = (userRef.current as StudentProfile).projects ?? [];
+        updateStudentProfile({ projects: current.filter((p) => p.id !== projectId) });
+      } else {
+        touchedRef.current.add("localProjects");
+        setLocalProjects((prev) => prev.filter((p) => p.id !== projectId));
+      }
+      info("Project removed from profile");
+    },
+    [info, updateStudentProfile]
+  );
 
   // Recruiter Methods
-  const addRecruiterInternship = (
-    internship: Omit<
-      RecruiterInternship,
-      "id" | "applicationsCount" | "shortlistedCount" | "viewsCount" | "postedDate" | "status"
-    >
-  ) => {
-    const newId = `rec_intern_${Date.now()}`;
-    const newListing: RecruiterInternship = {
-      ...internship,
-      id: newId,
-      applicationsCount: 0,
-      shortlistedCount: 0,
-      viewsCount: 1,
-      postedDate: new Date().toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      }),
-      status: "Active",
-    };
+  const addRecruiterInternship = useCallback(
+    (
+      internship: Omit<
+        RecruiterInternship,
+        "id" | "applicationsCount" | "shortlistedCount" | "viewsCount" | "postedDate" | "status"
+      >
+    ) => {
+      const company = recruiterCompanyRef.current;
+      const newId = `rec_intern_${Date.now()}`;
+      const newListing: RecruiterInternship = {
+        ...internship,
+        id: newId,
+        applicationsCount: 0,
+        shortlistedCount: 0,
+        viewsCount: 1,
+        postedDate: new Date().toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        }),
+        status: "Active",
+      };
 
-    setRecruiterInternships((prev) => [newListing, ...prev]);
+      touchedRef.current.add("recruiterInternships");
+      touchedRef.current.add("internships");
+      touchedRef.current.add("recruiterNotifications");
+      setRecruiterInternships((prev) => [newListing, ...prev]);
 
-    // Also make it available in the global student internships directory
-    const newStudentInternship: Internship = {
-      id: newId,
-      title: internship.title,
-      company: recruiterCompany.name,
-      companyLogo: recruiterCompany.logo,
-      companyDescription: recruiterCompany.description,
-      location: internship.location,
-      workType: internship.workType,
-      stipend: internship.stipend,
-      duration: internship.duration,
-      deadline: internship.deadline,
-      postedDate: "Just now",
-      department: internship.department,
-      requiredSkills: internship.requiredSkills,
-      matchPercentage: 95,
-      matchReasons: {
-        matchingSkills: internship.requiredSkills.slice(0, 3),
-        academicMatch: `Strong alignment with ${
+      const newStudentInternship: Internship = {
+        id: newId,
+        title: internship.title,
+        company: company.name,
+        companyLogo: company.logo,
+        companyDescription: company.description,
+        location: internship.location,
+        workType: internship.workType,
+        stipend: internship.stipend,
+        duration: internship.duration,
+        deadline: internship.deadline,
+        postedDate: "Just now",
+        department: internship.department,
+        requiredSkills: internship.requiredSkills,
+        matchPercentage: 95,
+        matchReasons: {
+          matchingSkills: internship.requiredSkills.slice(0, 3),
+          academicMatch: `Strong alignment with ${
+            Array.isArray(internship.branchRequirements)
+              ? internship.branchRequirements.join(", ")
+              : internship.branchRequirements
+          }`,
+          projectSynergy: "High synergy with modern web and systems projects",
+        },
+        description: internship.description,
+        responsibilities: internship.responsibilities,
+        requirements: [
+          Array.isArray(internship.degreeRequirements)
+            ? internship.degreeRequirements.join(", ")
+            : internship.degreeRequirements,
           Array.isArray(internship.branchRequirements)
             ? internship.branchRequirements.join(", ")
-            : internship.branchRequirements
-        }`,
-        projectSynergy: "High synergy with modern web and systems projects",
-      },
-      description: internship.description,
-      responsibilities: internship.responsibilities,
-      requirements: [
-        Array.isArray(internship.degreeRequirements)
-          ? internship.degreeRequirements.join(", ")
-          : internship.degreeRequirements,
-        Array.isArray(internship.branchRequirements)
-          ? internship.branchRequirements.join(", ")
-          : internship.branchRequirements,
-        `Min CGPA: ${internship.minCgpa}`,
-        internship.experienceRequirements || "Technical projects demonstration",
-      ],
-      perks: recruiterCompany.perks,
-      applicantsCount: 0,
-      featured: true,
-    };
-    setInternships((prev) => [newStudentInternship, ...prev]);
+            : internship.branchRequirements,
+          `Min CGPA: ${internship.minCgpa}`,
+          internship.experienceRequirements || "Technical projects demonstration",
+        ],
+        perks: company.perks,
+        applicantsCount: 0,
+        featured: true,
+      };
+      setInternships((prev) => [newStudentInternship, ...prev]);
 
-    // Add notification
-    const newNotif: RecruiterNotificationItem = {
-      id: `rec_notif_${Date.now()}`,
-      type: "internship",
-      title: "New Internship Published",
-      description: `"${internship.title}" is now active and live for students to apply.`,
-      timestamp: "Just now",
-      isRead: false,
-      actionUrl: "/dashboard/recruiter/internships",
-    };
-    setRecruiterNotifications((prev) => [newNotif, ...prev]);
+      const newNotif: RecruiterNotificationItem = {
+        id: `rec_notif_${Date.now()}`,
+        type: "internship",
+        title: "New Internship Published",
+        description: `"${internship.title}" is now active and live for students to apply.`,
+        timestamp: "Just now",
+        isRead: false,
+        actionUrl: "/dashboard/recruiter/internships",
+      };
+      setRecruiterNotifications((prev) => [newNotif, ...prev]);
 
-    success(`Internship "${internship.title}" published successfully!`);
-  };
+      success(`Internship "${internship.title}" published successfully!`);
+    },
+    [success]
+  );
 
-  const updateRecruiterInternshipStatus = (id: string, status: RecruiterInternshipStatus) => {
-    setRecruiterInternships((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, status } : item))
-    );
-    success(`Internship status updated to ${status}`);
-  };
+  const updateRecruiterInternshipStatus = useCallback(
+    (id: string, status: RecruiterInternshipStatus) => {
+      touchedRef.current.add("recruiterInternships");
+      setRecruiterInternships((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, status } : item))
+      );
+      success(`Internship status updated to ${status}`);
+    },
+    [success]
+  );
 
-  const updateRecruiterInternship = (id: string, updates: Partial<RecruiterInternship>) => {
-    setRecruiterInternships((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, ...updates } : item))
-    );
-    success("Internship details updated");
-  };
+  const updateRecruiterInternship = useCallback(
+    (id: string, updates: Partial<RecruiterInternship>) => {
+      touchedRef.current.add("recruiterInternships");
+      setRecruiterInternships((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, ...updates } : item))
+      );
+      success("Internship details updated");
+    },
+    [success]
+  );
 
-  const updateApplicantStatus = (applicantId: string, status: ApplicationStatus) => {
-    setRecruiterApplicants((prev) =>
-      prev.map((app) => (app.id === applicantId ? { ...app, status } : app))
-    );
-    success(`Candidate status updated to ${status}`);
-  };
+  const updateApplicantStatus = useCallback(
+    (applicantId: string, status: ApplicationStatus) => {
+      touchedRef.current.add("recruiterApplicants");
+      setRecruiterApplicants((prev) =>
+        prev.map((app) => (app.id === applicantId ? { ...app, status } : app))
+      );
+      success(`Candidate status updated to ${status}`);
+    },
+    [success]
+  );
 
-  const addApplicantNote = (applicantId: string, note: string) => {
-    setRecruiterApplicants((prev) =>
-      prev.map((app) => (app.id === applicantId ? { ...app, notes: note } : app))
-    );
-    success("Note added to candidate profile");
-  };
+  const addApplicantNote = useCallback(
+    (applicantId: string, note: string) => {
+      touchedRef.current.add("recruiterApplicants");
+      setRecruiterApplicants((prev) =>
+        prev.map((app) => (app.id === applicantId ? { ...app, notes: note } : app))
+      );
+      success("Note added to candidate profile");
+    },
+    [success]
+  );
 
-  const toggleShortlistCandidate = (studentId: string) => {
-    setRecruiterStudents((prev) =>
-      prev.map((cand) => {
-        if (cand.id === studentId) {
-          const nextVal = !cand.isShortlisted;
-          if (nextVal) {
-            success(`${cand.name} added to your shortlisted candidates`);
-          } else {
-            info(`${cand.name} removed from shortlist`);
+  const toggleShortlistCandidate = useCallback(
+    (studentId: string) => {
+      touchedRef.current.add("recruiterStudents");
+      setRecruiterStudents((prev) =>
+        prev.map((cand) => {
+          if (cand.id === studentId) {
+            const nextVal = !cand.isShortlisted;
+            if (nextVal) {
+              success(`${cand.name} added to your shortlisted candidates`);
+            } else {
+              info(`${cand.name} removed from shortlist`);
+            }
+            return { ...cand, isShortlisted: nextVal };
           }
-          return { ...cand, isShortlisted: nextVal };
-        }
-        return cand;
-      })
-    );
-  };
+          return cand;
+        })
+      );
+    },
+    [info, success]
+  );
 
-  const sendRecruiterMessage = (conversationId: string, text: string) => {
+  const sendRecruiterMessage = useCallback((conversationId: string, text: string) => {
     if (!text.trim()) return;
+    touchedRef.current.add("recruiterConversations");
 
     const newMsg = {
       id: `msg_rec_${Date.now()}`,
       conversationId,
       senderId: "recruiter_01",
       senderName: "Barun",
-      senderAvatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80",
+      senderAvatar:
+        "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80",
       content: text.trim(),
       timestamp: "Just now",
       isSelf: true,
@@ -584,9 +822,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       })
     );
 
-    // Simulated candidate response
-    setTimeout(() => {
-      const activeConv = recruiterConversations.find((c) => c.id === conversationId);
+    const timer = setTimeout(() => {
+      timersRef.current.delete(timer);
+      const activeConv = recruiterConversationsRef.current.find((c) => c.id === conversationId);
       if (!activeConv) return;
 
       const replyMsg = {
@@ -617,223 +855,299 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         })
       );
     }, 1500);
-  };
+    timersRef.current.add(timer);
+  }, []);
 
-  const startRecruiterConversation = (candidate: {
-    id: string;
-    name: string;
-    avatar: string;
-    role: string;
-    college: string;
-  }): string => {
-    const existing = recruiterConversations.find(
-      (c) => c.participant.id === candidate.id || c.participant.name === candidate.name
-    );
+  const startRecruiterConversation = useCallback(
+    (candidate: {
+      id: string;
+      name: string;
+      avatar: string;
+      role: string;
+      college: string;
+    }): string => {
+      const existing = recruiterConversationsRef.current.find(
+        (c) => c.participant.id === candidate.id || c.participant.name === candidate.name
+      );
 
-    if (existing) {
-      setActiveRecruiterConversationId(existing.id);
-      return existing.id;
-    }
+      if (existing) {
+        setActiveRecruiterConversationId(existing.id);
+        return existing.id;
+      }
 
-    const newConvId = `rec_conv_${Date.now()}`;
-    const newConv: Conversation = {
-      id: newConvId,
-      participant: {
-        id: candidate.id,
-        name: candidate.name,
-        avatar: candidate.avatar,
-        role: `${candidate.college} • ${candidate.role}`,
-        companyOrCollege: candidate.college,
-        isOnline: true,
-        type: "peer",
-      },
-      lastMessage: {
-        text: "Conversation started",
-        timestamp: "Just now",
-        isUnread: false,
-      },
-      messages: [
-        {
-          id: `msg_init_${Date.now()}`,
-          conversationId: newConvId,
-          senderId: "recruiter_01",
-          senderName: "Barun",
-          senderAvatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80",
-          content: `Hi ${candidate.name}! I noticed your impressive background on CommandSkill and wanted to reach out regarding our 2026 internship openings at Stripe.`,
-          timestamp: "Just now",
-          isSelf: true,
+      touchedRef.current.add("recruiterConversations");
+      const newConvId = `rec_conv_${Date.now()}`;
+      const newConv: Conversation = {
+        id: newConvId,
+        participant: {
+          id: candidate.id,
+          name: candidate.name,
+          avatar: candidate.avatar,
+          role: `${candidate.college} • ${candidate.role}`,
+          companyOrCollege: candidate.college,
+          isOnline: true,
+          type: "peer",
         },
-      ],
-    };
+        lastMessage: {
+          text: "Conversation started",
+          timestamp: "Just now",
+          isUnread: false,
+        },
+        messages: [
+          {
+            id: `msg_init_${Date.now()}`,
+            conversationId: newConvId,
+            senderId: "recruiter_01",
+            senderName: "Barun",
+            senderAvatar:
+              "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80",
+            content: `Hi ${candidate.name}! I noticed your impressive background on CommandSkill and wanted to reach out regarding our 2026 internship openings at Stripe.`,
+            timestamp: "Just now",
+            isSelf: true,
+          },
+        ],
+      };
 
-    setRecruiterConversations((prev) => [newConv, ...prev]);
-    setActiveRecruiterConversationId(newConvId);
-    return newConvId;
-  };
+      setRecruiterConversations((prev) => [newConv, ...prev]);
+      setActiveRecruiterConversationId(newConvId);
+      return newConvId;
+    },
+    []
+  );
 
-  const updateCompanyProfile = (updates: Partial<CompanyInfo>) => {
-    setRecruiterCompany((prev) => ({ ...prev, ...updates }));
-    success("Company profile updated successfully!");
-  };
+  const updateCompanyProfile = useCallback(
+    (updates: Partial<CompanyInfo>) => {
+      touchedRef.current.add("recruiterCompany");
+      setRecruiterCompany((prev) => ({ ...prev, ...updates }));
+      success("Company profile updated successfully!");
+    },
+    [success]
+  );
 
-  const markRecruiterNotificationAsRead = (id: string) => {
+  const markRecruiterNotificationAsRead = useCallback((id: string) => {
+    touchedRef.current.add("recruiterNotifications");
     setRecruiterNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
     );
-  };
+  }, []);
 
-  const markAllRecruiterNotificationsAsRead = () => {
+  const markAllRecruiterNotificationsAsRead = useCallback(() => {
+    touchedRef.current.add("recruiterNotifications");
     setRecruiterNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
     success("All recruiter notifications marked as read");
-  };
+  }, [success]);
 
-  const unreadRecruiterNotificationsCount = recruiterNotifications.filter((n) => !n.isRead).length;
-
-  const scheduleInterview = (
-    data: Omit<RecruiterInterview, "id" | "createdAt" | "status">
-  ) => {
-    const newInterview: RecruiterInterview = {
-      ...data,
-      id: `interview_${Date.now()}`,
-      status: "Scheduled",
-      createdAt: new Date().toISOString().split("T")[0],
-    };
-
-    setRecruiterInterviews((prev) => [newInterview, ...prev]);
-
-    // Also update applicant status if matched
-    setRecruiterApplicants((prev) =>
-      prev.map((app) =>
-        app.studentId === data.candidateId ? { ...app, status: "Interview" } : app
-      )
-    );
-
-    // Push recruiter notification
-    setRecruiterNotifications((prev) => [
-      {
-        id: `rec_notif_${Date.now()}`,
-        type: "interview",
-        title: "Interview Scheduled",
-        description: `${data.type} round confirmed with ${data.candidateName} for ${data.date} at ${data.time}.`,
-        timestamp: "Just now",
-        isRead: false,
-        actionUrl: "/dashboard/recruiter/interviews",
-      },
-      ...prev,
-    ]);
-
-    // Push student notification
-    setNotifications((prev) => [
-      {
-        id: `notif_${Date.now()}`,
-        type: "application",
-        title: "Interview Invitation Received!",
-        description: `Stripe has scheduled your ${data.type} interview for ${data.internshipTitle} on ${data.date} at ${data.time}.`,
-        timestamp: "Just now",
-        isRead: false,
-        actionUrl: "/dashboard/applications",
-      },
-      ...prev,
-    ]);
-
-    success(`Interview successfully scheduled with ${data.candidateName}!`);
-  };
-
-  const rescheduleInterview = (id: string, newDate: string, newTime: string) => {
-    setRecruiterInterviews((prev) =>
-      prev.map((int) =>
-        int.id === id ? { ...int, date: newDate, time: newTime, status: "Rescheduled" } : int
-      )
-    );
-    success("Interview rescheduled successfully!");
-  };
-
-  const cancelInterview = (id: string, reason?: string) => {
-    setRecruiterInterviews((prev) =>
-      prev.map((int) =>
-        int.id === id
-          ? {
-              ...int,
-              status: "Cancelled",
-              notes: reason ? `${int.notes ? int.notes + " | " : ""}Cancelled: ${reason}` : int.notes,
-            }
-          : int
-      )
-    );
-    info("Interview has been marked as cancelled.");
-  };
-
-  const completeInterview = (id: string, feedback?: string) => {
-    setRecruiterInterviews((prev) =>
-      prev.map((int) =>
-        int.id === id
-          ? { ...int, status: "Completed", feedback: feedback || int.feedback }
-          : int
-      )
-    );
-    success("Interview marked as completed!");
-  };
-
-  return (
-    <DataContext.Provider
-      value={{
-        // Student
-        internships,
-        savedInternshipIds,
-        toggleSaveInternship,
-        isInternshipSaved,
-        applications,
-        applyToInternship,
-        updateApplicationStatus,
-        hasAppliedToInternship,
-        conversations,
-        activeConversationId,
-        setActiveConversationId,
-        sendMessage,
-        communities,
-        toggleJoinCommunity,
-        upvotePost,
-        createPost,
-        notifications,
-        unreadNotificationsCount,
-        markNotificationAsRead,
-        markAllNotificationsAsRead,
-        clearNotifications,
-        projects,
-        addProject,
-        removeProject,
-
-        // Recruiter
-        recruiterInternships,
-        addRecruiterInternship,
-        updateRecruiterInternshipStatus,
-        updateRecruiterInternship,
-        recruiterApplicants,
-        updateApplicantStatus,
-        addApplicantNote,
-        recruiterStudents,
-        toggleShortlistCandidate,
-        recruiterConversations,
-        activeRecruiterConversationId,
-        setActiveRecruiterConversationId,
-        sendRecruiterMessage,
-        startRecruiterConversation,
-        recruiterCompany,
-        updateCompanyProfile,
-        recruiterNotifications,
-        unreadRecruiterNotificationsCount,
-        markRecruiterNotificationAsRead,
-        markAllRecruiterNotificationsAsRead,
-        recruiterInterviews,
-        scheduleInterview,
-        rescheduleInterview,
-        cancelInterview,
-        completeInterview,
-      }}
-    >
-      {children}
-    </DataContext.Provider>
+  const unreadRecruiterNotificationsCount = useMemo(
+    () => recruiterNotifications.filter((n) => !n.isRead).length,
+    [recruiterNotifications]
   );
+
+  const scheduleInterview = useCallback(
+    (data: Omit<RecruiterInterview, "id" | "createdAt" | "status">) => {
+      touchedRef.current.add("recruiterInterviews");
+      touchedRef.current.add("recruiterApplicants");
+      touchedRef.current.add("recruiterNotifications");
+      touchedRef.current.add("notifications");
+
+      const newInterview: RecruiterInterview = {
+        ...data,
+        id: `interview_${Date.now()}`,
+        status: "Scheduled",
+        createdAt: new Date().toISOString().split("T")[0],
+      };
+
+      setRecruiterInterviews((prev) => [newInterview, ...prev]);
+
+      setRecruiterApplicants((prev) =>
+        prev.map((app) =>
+          app.studentId === data.candidateId ? { ...app, status: "Interview" } : app
+        )
+      );
+
+      setRecruiterNotifications((prev) => [
+        {
+          id: `rec_notif_${Date.now()}`,
+          type: "interview",
+          title: "Interview Scheduled",
+          description: `${data.type} round confirmed with ${data.candidateName} for ${data.date} at ${data.time}.`,
+          timestamp: "Just now",
+          isRead: false,
+          actionUrl: "/dashboard/recruiter/interviews",
+        },
+        ...prev,
+      ]);
+
+      setNotifications((prev) => [
+        {
+          id: `notif_${Date.now()}`,
+          type: "application",
+          title: "Interview Invitation Received!",
+          description: `Stripe has scheduled your ${data.type} interview for ${data.internshipTitle} on ${data.date} at ${data.time}.`,
+          timestamp: "Just now",
+          isRead: false,
+          actionUrl: "/dashboard/applications",
+        },
+        ...prev,
+      ]);
+
+      success(`Interview successfully scheduled with ${data.candidateName}!`);
+    },
+    [success]
+  );
+
+  const rescheduleInterview = useCallback(
+    (id: string, newDate: string, newTime: string) => {
+      touchedRef.current.add("recruiterInterviews");
+      setRecruiterInterviews((prev) =>
+        prev.map((int) =>
+          int.id === id ? { ...int, date: newDate, time: newTime, status: "Rescheduled" } : int
+        )
+      );
+      success("Interview rescheduled successfully!");
+    },
+    [success]
+  );
+
+  const cancelInterview = useCallback(
+    (id: string, reason?: string) => {
+      touchedRef.current.add("recruiterInterviews");
+      setRecruiterInterviews((prev) =>
+        prev.map((int) =>
+          int.id === id
+            ? {
+                ...int,
+                status: "Cancelled",
+                notes: reason
+                  ? `${int.notes ? int.notes + " | " : ""}Cancelled: ${reason}`
+                  : int.notes,
+              }
+            : int
+        )
+      );
+      info("Interview has been marked as cancelled.");
+    },
+    [info]
+  );
+
+  const completeInterview = useCallback(
+    (id: string, feedback?: string) => {
+      touchedRef.current.add("recruiterInterviews");
+      setRecruiterInterviews((prev) =>
+        prev.map((int) =>
+          int.id === id
+            ? { ...int, status: "Completed", feedback: feedback || int.feedback }
+            : int
+        )
+      );
+      success("Interview marked as completed!");
+    },
+    [success]
+  );
+
+  const value = useMemo<DataContextType>(
+    () => ({
+      internships,
+      savedInternshipIds,
+      toggleSaveInternship,
+      isInternshipSaved,
+      applications,
+      applyToInternship,
+      updateApplicationStatus,
+      hasAppliedToInternship,
+      conversations,
+      activeConversationId,
+      setActiveConversationId,
+      sendMessage,
+      communities,
+      toggleJoinCommunity,
+      upvotePost,
+      createPost,
+      notifications,
+      unreadNotificationsCount,
+      markNotificationAsRead,
+      markAllNotificationsAsRead,
+      clearNotifications,
+      projects,
+      addProject,
+      removeProject,
+      recruiterInternships,
+      addRecruiterInternship,
+      updateRecruiterInternshipStatus,
+      updateRecruiterInternship,
+      recruiterApplicants,
+      updateApplicantStatus,
+      addApplicantNote,
+      recruiterStudents,
+      toggleShortlistCandidate,
+      recruiterConversations,
+      activeRecruiterConversationId,
+      setActiveRecruiterConversationId,
+      sendRecruiterMessage,
+      startRecruiterConversation,
+      recruiterCompany,
+      updateCompanyProfile,
+      recruiterNotifications,
+      unreadRecruiterNotificationsCount,
+      markRecruiterNotificationAsRead,
+      markAllRecruiterNotificationsAsRead,
+      recruiterInterviews,
+      scheduleInterview,
+      rescheduleInterview,
+      cancelInterview,
+      completeInterview,
+    }),
+    [
+      internships,
+      savedInternshipIds,
+      toggleSaveInternship,
+      isInternshipSaved,
+      applications,
+      applyToInternship,
+      updateApplicationStatus,
+      hasAppliedToInternship,
+      conversations,
+      activeConversationId,
+      sendMessage,
+      communities,
+      toggleJoinCommunity,
+      upvotePost,
+      createPost,
+      notifications,
+      unreadNotificationsCount,
+      markNotificationAsRead,
+      markAllNotificationsAsRead,
+      clearNotifications,
+      projects,
+      addProject,
+      removeProject,
+      recruiterInternships,
+      addRecruiterInternship,
+      updateRecruiterInternshipStatus,
+      updateRecruiterInternship,
+      recruiterApplicants,
+      updateApplicantStatus,
+      addApplicantNote,
+      recruiterStudents,
+      toggleShortlistCandidate,
+      recruiterConversations,
+      activeRecruiterConversationId,
+      sendRecruiterMessage,
+      startRecruiterConversation,
+      recruiterCompany,
+      updateCompanyProfile,
+      recruiterNotifications,
+      unreadRecruiterNotificationsCount,
+      markRecruiterNotificationAsRead,
+      markAllRecruiterNotificationsAsRead,
+      recruiterInterviews,
+      scheduleInterview,
+      rescheduleInterview,
+      cancelInterview,
+      completeInterview,
+    ]
+  );
+
+  return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }
 
 export function useData() {
@@ -843,4 +1157,3 @@ export function useData() {
   }
   return context;
 }
-

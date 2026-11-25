@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/Button";
 export function VerificationBanner() {
   const { user, role } = useAuth();
 
-  if (role !== "student" || !user) return null;
+  if ((role || "").toUpperCase() !== "STUDENT" || !user) return null;
 
   const student = user as StudentProfile;
   const status = student.verificationStatus || "not_submitted";

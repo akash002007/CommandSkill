@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   GraduationCap,
   MapPin,
@@ -84,7 +84,15 @@ export function CandidateProfileModal({
   const [activeTab, setActiveTab] = useState<"overview" | "career-dna" | "projects" | "notes">("overview");
   const [noteText, setNoteText] = useState(candidate?.notes || "");
 
+  useEffect(() => {
+    setNoteText(candidate?.notes || "");
+  }, [candidate?.id, candidate?.notes]);
+
   if (!candidate) return null;
+
+  const safeSkills = Array.isArray(candidate.skills) ? candidate.skills : [];
+  const safeProjects = Array.isArray(candidate.projects) ? candidate.projects : [];
+  const safeCerts = Array.isArray(candidate.certifications) ? candidate.certifications : [];
 
   const handleNoteSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -431,14 +439,18 @@ export function CandidateProfileModal({
             <div>
               <h4 className="font-semibold text-foreground mb-2 text-xs">Verified Skills &amp; Domain Expertise</h4>
               <div className="flex flex-wrap gap-1.5">
-                {candidate.skills.map((skill) => (
-                  <span
-                    key={skill}
-                    className="px-2.5 py-1 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 font-semibold border border-blue-500/20 text-xs"
-                  >
-                    {skill}
-                  </span>
-                ))}
+                {safeSkills.length > 0 ? (
+                  safeSkills.map((skill) => (
+                    <span
+                      key={skill}
+                      className="px-2.5 py-1 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 font-semibold border border-blue-500/20 text-xs"
+                    >
+                      {skill}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-xs text-muted-foreground italic">No skills listed.</span>
+                )}
               </div>
             </div>
 
@@ -446,26 +458,26 @@ export function CandidateProfileModal({
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-1">
               <div className="p-3 rounded-xl bg-card border border-border">
                 <span className="text-[11px] text-muted-foreground block">Specialization / Major</span>
-                <span className="font-bold text-foreground">{candidate.specialization || candidate.branch}</span>
+                <span className="font-bold text-foreground">{candidate.specialization || candidate.branch || "Not specified"}</span>
               </div>
               <div className="p-3 rounded-xl bg-card border border-border">
                 <span className="text-[11px] text-muted-foreground block">Cumulative CGPA</span>
                 <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                  {candidate.cgpa}
+                  {candidate.cgpa || "N/A"}
                 </span>
               </div>
               <div className="p-3 rounded-xl bg-card border border-border">
                 <span className="text-[11px] text-muted-foreground block">Graduation Class</span>
-                <span className="font-bold text-foreground">Class of {candidate.graduationYear}</span>
+                <span className="font-bold text-foreground">Class of {candidate.graduationYear || "N/A"}</span>
               </div>
             </div>
 
             {/* Certifications if available */}
-            {candidate.certifications && candidate.certifications.length > 0 && (
+            {safeCerts.length > 0 && (
               <div>
                 <h4 className="font-semibold text-foreground mb-2 text-xs">Certifications</h4>
                 <div className="space-y-2">
-                  {candidate.certifications.map((cert) => (
+                  {safeCerts.map((cert) => (
                     <div
                       key={cert.id}
                       className="p-2.5 rounded-xl bg-muted/40 border border-border/60 flex items-center justify-between"
@@ -504,8 +516,8 @@ export function CandidateProfileModal({
 
         {activeTab === "projects" && (
           <div className="space-y-3 max-h-80 overflow-y-auto pr-1 text-xs">
-            {candidate.projects && candidate.projects.length > 0 ? (
-              candidate.projects.map((proj) => (
+            {safeProjects.length > 0 ? (
+              safeProjects.map((proj) => (
                 <div
                   key={proj.id}
                   className="p-4 rounded-xl bg-muted/30 border border-border/80 space-y-2"
@@ -515,10 +527,10 @@ export function CandidateProfileModal({
                       <div className="flex items-center gap-2">
                         <h5 className="font-bold text-sm text-foreground">{proj.title}</h5>
                         <Badge variant="purple" size="sm">
-                          {proj.type}
+                          {proj.type || "Project"}
                         </Badge>
                       </div>
-                      <span className="text-[10px] text-muted-foreground">{proj.date}</span>
+                      <span className="text-[10px] text-muted-foreground">{proj.date || ""}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       {proj.documentUrl && (
@@ -554,10 +566,10 @@ export function CandidateProfileModal({
                     </div>
                   </div>
 
-                  <p className="text-muted-foreground leading-relaxed">{proj.description}</p>
+                  <p className="text-muted-foreground leading-relaxed">{proj.description || ""}</p>
 
                   <div className="flex flex-wrap gap-1 pt-1">
-                    {proj.technologies.map((t) => (
+                    {(Array.isArray(proj.technologies) ? proj.technologies : []).map((t) => (
                       <span
                         key={t}
                         className="px-2 py-0.5 rounded bg-muted text-[10px] text-foreground/80 font-medium"

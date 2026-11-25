@@ -1,26 +1,27 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
-  User,
   GraduationCap,
   MapPin,
-  Mail,
   Edit3,
   Plus,
   Trash2,
   ExternalLink,
   Github,
   Linkedin,
-  Code,
   Globe,
   FileText,
   UploadCloud,
   CheckCircle2,
   Award,
-  Calendar,
-  Layers,
   Download,
+  Sparkles,
+  Code2,
+  Layers,
+  ChevronRight,
 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -32,8 +33,9 @@ import { Input } from "@/components/ui/Input";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { useToast } from "@/context/ToastContext";
-import { Project, ProjectType, StudentProfile } from "@/types";
+import { Certification, ProjectType, StudentProfile } from "@/types";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
+import { useProfileStrength } from "@/lib/use-profile-strength";
 import {
   ACADEMIC_HIERARCHY,
   getProgramsForStream,
@@ -41,47 +43,86 @@ import {
   isValidAcademicCombination,
 } from "@/data/academic-hierarchy";
 
+const VALID_PROFILE_TABS = new Set(["overview", "projects", "resume", "certifications"]);
+
+function ProfileTabQuerySync({ onSyncTab }: { onSyncTab: (tab: string) => void }) {
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab");
+
+  useEffect(() => {
+    if (tabParam && VALID_PROFILE_TABS.has(tabParam)) {
+      onSyncTab(tabParam);
+    } else {
+      onSyncTab("overview");
+    }
+  }, [tabParam, onSyncTab]);
+
+  return null;
+}
+
 export default function ProfilePage() {
+  const router = useRouter();
   const { user, updateStudentProfile } = useAuth();
   const { projects, addProject, removeProject } = useData();
   const { success, info, error } = useToast();
+  const {
+    strength: profileStrength,
+    isLoading: isStrengthLoading,
+    hasData: hasStrengthData,
+    isComplete: isProfileComplete,
+    breakdown: strengthBreakdown,
+  } = useProfileStrength();
 
-  const student = user as StudentProfile;
+  const student = user as StudentProfile | null;
+  const resumeInputRef = useRef<HTMLInputElement | null>(null);
 
   const [activeTab, setActiveTab] = useState("overview");
 
+  const handleTabChange = useCallback(
+    (nextTab: string) => {
+      if (!VALID_PROFILE_TABS.has(nextTab)) return;
+      setActiveTab(nextTab);
+      router.replace(`/dashboard/profile?tab=${encodeURIComponent(nextTab)}`, { scroll: false });
+    },
+    [router]
+  );
+
   // Profile Edit Modal State
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
-  const [editName, setEditName] = useState(student?.name || "Alex Rivera");
-  const [editHeadline, setEditHeadline] = useState(
-    student?.headline || "Computer Science Junior @ Stanford"
-  );
+  const [editName, setEditName] = useState(student?.name || "");
+  const [editHeadline, setEditHeadline] = useState(student?.headline || "");
   const [editBio, setEditBio] = useState(student?.bio || "");
-  const [editLocation, setEditLocation] = useState(student?.location || "San Francisco, CA");
-  const [editUniversity, setEditUniversity] = useState(student?.university || "Stanford University");
+  const [editLocation, setEditLocation] = useState(student?.location || "");
+  const [editUniversity, setEditUniversity] = useState(student?.university || "");
   const [editAcademicStream, setEditAcademicStream] = useState<string>(
     student?.academicStream || "Engineering & Technology"
   );
-  const [editDegree, setEditDegree] = useState<string>(student?.degree || "B.S. in Computer Science");
+  const [editDegree, setEditDegree] = useState<string>(student?.degree || "");
   const [editSpecialization, setEditSpecialization] = useState<string>(
-    student?.specialization || student?.branch || "Systems & Artificial Intelligence"
+    student?.specialization || student?.branch || ""
   );
   const [editGradYear, setEditGradYear] = useState<number>(student?.graduationYear || 2026);
-  const [editCgpa, setEditCgpa] = useState<string>(student?.cgpa || "3.92 / 4.0");
-  const [editYearOfStudy, setEditYearOfStudy] = useState<string>(student?.yearOfStudy || "Junior (3rd Year)");
+  const [editCgpa, setEditCgpa] = useState<string>(student?.cgpa || "");
+  const [editYearOfStudy, setEditYearOfStudy] = useState<string>(student?.yearOfStudy || "");
+  const [editGithub, setEditGithub] = useState<string>(student?.socialLinks?.github || "");
+  const [editLinkedin, setEditLinkedin] = useState<string>(student?.socialLinks?.linkedin || "");
+  const [editPortfolio, setEditPortfolio] = useState<string>(student?.socialLinks?.portfolio || "");
   const [customStream, setCustomStream] = useState("");
   const [customDegree, setCustomDegree] = useState("");
   const [customSpecialization, setCustomSpecialization] = useState("");
 
   const handleOpenEditModal = () => {
-    setEditName(student?.name || "Alex Rivera");
-    setEditHeadline(student?.headline || "Computer Science Junior @ Stanford");
+    setEditName(student?.name || "");
+    setEditHeadline(student?.headline || "");
     setEditBio(student?.bio || "");
-    setEditLocation(student?.location || "San Francisco, CA");
-    setEditUniversity(student?.university || "Stanford University");
+    setEditLocation(student?.location || "");
+    setEditUniversity(student?.university || "");
     setEditGradYear(student?.graduationYear || 2026);
-    setEditCgpa(student?.cgpa || "3.92 / 4.0");
-    setEditYearOfStudy(student?.yearOfStudy || "Junior (3rd Year)");
+    setEditCgpa(student?.cgpa || "");
+    setEditYearOfStudy(student?.yearOfStudy || "");
+    setEditGithub(student?.socialLinks?.github || "");
+    setEditLinkedin(student?.socialLinks?.linkedin || "");
+    setEditPortfolio(student?.socialLinks?.portfolio || "");
 
     // 1. Resolve Academic Stream
     const rawStream = student?.academicStream || "Engineering & Technology";
@@ -189,21 +230,8 @@ export default function ProfilePage() {
     }
   };
 
-  // Skills Editing
-  const [skillsList, setSkillsList] = useState<string[]>(
-    student?.skills || [
-      "TypeScript",
-      "React",
-      "Next.js",
-      "Tailwind CSS",
-      "Node.js",
-      "Python",
-      "FastAPI",
-      "PostgreSQL",
-      "Docker",
-    ]
-  );
-  const [newSkillInput, setNewSkillInput] = useState("");
+  // Skills derived directly from live student profile (single source of truth)
+  const skillsList = student?.skills ?? [];
 
   // Add Project Modal
   const [isAddProjectOpen, setIsAddProjectOpen] = useState(false);
@@ -215,22 +243,23 @@ export default function ProfilePage() {
   const [newDocumentUrl, setNewDocumentUrl] = useState("");
   const [newGithubUrl, setNewGithubUrl] = useState("");
 
-  // Resume State
-  const [resumeFile, setResumeFile] = useState<{
-    fileName: string;
-    fileSize: string;
-    uploadedAt: string;
-  } | null>({
-    fileName: "Alex_Rivera_SWE_Resume_2026.pdf",
-    fileSize: "1.2 MB",
-    uploadedAt: "Updated 2 days ago",
-  });
+  // Add Certification Modal
+  const [isAddCertOpen, setIsAddCertOpen] = useState(false);
+  const [newCertName, setNewCertName] = useState("");
+  const [newCertOrg, setNewCertOrg] = useState("");
+  const [newCertDate, setNewCertDate] = useState("");
+  const [newCertId, setNewCertId] = useState("");
+  const [newCertUrl, setNewCertUrl] = useState("");
+
+  // Resume & Certifications derived directly from student profile
+  const resumeFile = student?.resume ?? null;
+  const certificationsList = student?.certifications ?? [];
 
   const profileTabs = [
-    { id: "overview", label: "Overview & Skills" },
+    { id: "overview", label: "Overview" },
     { id: "projects", label: `Projects (${projects.length})` },
     { id: "resume", label: "Resume & Documents" },
-    { id: "certifications", label: "Certifications (2)" },
+    { id: "certifications", label: `Certifications (${certificationsList.length})` },
   ];
 
   const handleSaveProfile = (e: React.FormEvent) => {
@@ -271,51 +300,78 @@ export default function ProfilePage() {
     }
 
     updateStudentProfile({
-      name: editName,
-      headline: editHeadline,
-      bio: editBio,
-      location: editLocation,
-      university: editUniversity,
+      name: editName.trim(),
+      headline: editHeadline.trim(),
+      bio: editBio.trim(),
+      location: editLocation.trim(),
+      university: editUniversity.trim(),
       academicStream: finalStream,
       degree: finalDegree,
       branch: finalSpecialization,
       specialization: finalSpecialization,
       graduationYear: Number(editGradYear) || 2026,
-      cgpa: editCgpa,
-      yearOfStudy: editYearOfStudy,
+      cgpa: editCgpa.trim(),
+      yearOfStudy: editYearOfStudy.trim(),
       skills: skillsList,
+      socialLinks: {
+        ...(student?.socialLinks || {}),
+        github: editGithub.trim() || undefined,
+        linkedin: editLinkedin.trim() || undefined,
+        portfolio: editPortfolio.trim() || undefined,
+      },
     });
     setIsEditProfileOpen(false);
     success("Profile details updated successfully!");
   };
 
-  const handleAddSkill = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && newSkillInput.trim()) {
-      e.preventDefault();
-      if (!skillsList.includes(newSkillInput.trim())) {
-        const updated = [...skillsList, newSkillInput.trim()];
-        setSkillsList(updated);
-        updateStudentProfile({ skills: updated });
-        success(`Added "${newSkillInput.trim()}" to your skills`);
-      }
-      setNewSkillInput("");
-    }
+  const handleResumeFileUpload = (file?: File | null) => {
+    const fallbackSlug = (student?.name || "Student").trim().replace(/\s+/g, "_");
+    const fileName = file?.name || `${fallbackSlug}_Resume_2026.pdf`;
+    const fileSize = file
+      ? `${Math.max(0.1, file.size / (1024 * 1024)).toFixed(1)} MB`
+      : "1.2 MB";
+
+    updateStudentProfile({
+      resume: {
+        fileName,
+        fileSize,
+        uploadedAt: "Just now",
+        url: "#",
+      },
+    });
+    success("Resume saved to your profile!");
   };
 
-  const handleAddSkillDirect = (skillName: string) => {
-    if (!skillsList.includes(skillName)) {
-      const updated = [...skillsList, skillName];
-      setSkillsList(updated);
-      updateStudentProfile({ skills: updated });
-      success(`Added "${skillName}" to your skills`);
-    }
+  const handleAddCertification = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCertName.trim() || !newCertOrg.trim()) return;
+
+    const nextCert: Certification = {
+      id: `cert_${Date.now()}`,
+      name: newCertName.trim(),
+      issuingOrganization: newCertOrg.trim(),
+      issueDate: newCertDate.trim() || "Feb 2026",
+      credentialId: newCertId.trim(),
+      credentialUrl: newCertUrl.trim(),
+    };
+
+    updateStudentProfile({
+      certifications: [nextCert, ...certificationsList],
+    });
+    setIsAddCertOpen(false);
+    setNewCertName("");
+    setNewCertOrg("");
+    setNewCertDate("");
+    setNewCertId("");
+    setNewCertUrl("");
+    success("Certification added to profile!");
   };
 
-  const handleRemoveSkill = (skillToRemove: string) => {
-    const updated = skillsList.filter((s) => s !== skillToRemove);
-    setSkillsList(updated);
-    updateStudentProfile({ skills: updated });
-    info(`Removed ${skillToRemove}`);
+  const handleRemoveCertification = (certId: string) => {
+    updateStudentProfile({
+      certifications: certificationsList.filter((c) => c.id !== certId),
+    });
+    info("Certification removed from profile");
   };
 
   const handleCreateProject = (e: React.FormEvent) => {
@@ -356,53 +412,63 @@ export default function ProfilePage() {
       {/* Profile Banner & Header Card */}
       <div className="rounded-3xl border border-border bg-card overflow-hidden shadow-sm">
         {/* Decorative Top Gradient Banner */}
-        <div className="h-32 sm:h-44 bg-gradient-to-r from-blue-700 via-blue-600 to-blue-800 text-white relative">
-          <div className="absolute top-4 right-4 flex items-center gap-2">
-            <Badge variant="emerald" size="sm" className="font-semibold shadow-xs">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse mr-1" />
-              Open to Summer 2026 Internships
+        <div className="h-28 sm:h-44 bg-gradient-to-r from-blue-700 via-blue-600 to-blue-800 text-white relative">
+          <div className="absolute top-3 right-3 sm:top-4 sm:right-4 flex items-center gap-2 max-w-[calc(100%-1.5rem)]">
+            <Badge variant="emerald" size="sm" className="font-semibold shadow-xs truncate max-w-full">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse mr-1 shrink-0" />
+              <span className="truncate">Open to Summer 2026 Internships</span>
             </Badge>
           </div>
         </div>
 
         {/* Profile Info Row */}
-        <div className="px-6 sm:px-8 pb-6 sm:pb-8 pt-0 relative flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 -mt-14 sm:-mt-16">
-          <div className="flex flex-col sm:flex-row items-start sm:items-end gap-4 sm:gap-6">
+        <div className="px-4 sm:px-8 pb-5 sm:pb-8 pt-0 relative flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 -mt-12 sm:-mt-16">
+          <div className="flex flex-col sm:flex-row items-start sm:items-end gap-3.5 sm:gap-6 min-w-0 w-full sm:w-auto">
             <Avatar
               src={student?.avatar}
-              name={student?.name || "Alex Rivera"}
+              name={student?.name || "Student"}
               size="xl"
               isOnline={true}
-              className="ring-4 ring-card"
+              className="rounded-full ring-4 ring-card shrink-0"
             />
-            <div className="space-y-1">
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">
-                {student?.name || "Alex Rivera"}
+            <div className="space-y-1 min-w-0 w-full">
+              <h1 className="text-xl sm:text-3xl font-extrabold text-foreground tracking-tight break-words">
+                {student?.name || "Student Profile"}
               </h1>
-              <p className="text-xs sm:text-sm text-muted-foreground font-medium">
-                {student?.headline || "Computer Science Junior @ Stanford"}
-              </p>
-              <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-muted-foreground">
-                <span className="flex items-center gap-1">
-                  <GraduationCap className="w-3.5 h-3.5 text-blue-500" />
-                  {student?.university || "Stanford University"} &apos;26
-                </span>
-                <span className="flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-blue-500" />
-                  {student?.location || "San Francisco, CA / Remote"}
-                </span>
-                <span className="flex items-center gap-1">
-                  <Award className="w-3.5 h-3.5 text-blue-500" />
-                  GPA: {student?.cgpa || "3.92 / 4.0"}
-                </span>
+              {student?.headline && (
+                <p className="text-xs sm:text-sm text-muted-foreground font-medium break-words">
+                  {student.headline}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs text-muted-foreground">
+                {student?.university && (
+                  <span className="flex items-center gap-1">
+                    <GraduationCap className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                    {student.university}
+                    {student.graduationYear ? ` '${String(student.graduationYear).slice(-2)}` : ""}
+                  </span>
+                )}
+                {student?.location && (
+                  <span className="flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                    {student.location}
+                  </span>
+                )}
+                {student?.cgpa && (
+                  <span className="flex items-center gap-1">
+                    <Award className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                    GPA: {student.cgpa}
+                  </span>
+                )}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
             <Button
               variant="outline"
               size="sm"
+              className="w-full sm:w-auto justify-center"
               onClick={handleOpenEditModal}
               leftIcon={<Edit3 className="w-4 h-4" />}
             >
@@ -412,26 +478,128 @@ export default function ProfilePage() {
         </div>
       </div>
 
+      {/* Profile Strength Card (Single Source of Truth via getProfileStrength) */}
+      {isStrengthLoading ? (
+        <Card className="p-5 sm:p-6 border-border/80 bg-card space-y-3 animate-pulse">
+          <div className="flex items-center justify-between">
+            <div className="h-4 w-32 rounded bg-muted" />
+            <div className="h-5 w-14 rounded-full bg-muted" />
+          </div>
+          <div className="w-full h-2.5 rounded-full bg-muted" />
+        </Card>
+      ) : (
+        hasStrengthData &&
+        profileStrength !== null && (
+          <Card className="p-5 sm:p-6 border-border/80 bg-card space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                  {isProfileComplete ? (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                  ) : (
+                    <Sparkles className="w-4 h-4" />
+                  )}
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-foreground">Profile Strength</h2>
+                  <p className="text-xs text-muted-foreground">
+                    {isProfileComplete
+                      ? "All core sections completed for maximum recruiter visibility."
+                      : "Complete missing sections below to strengthen your candidate profile."}
+                  </p>
+                </div>
+              </div>
+
+              {isProfileComplete ? (
+                <Badge variant="emerald" size="sm" className="font-semibold w-fit">
+                  <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
+                  Complete
+                </Badge>
+              ) : (
+                <span className="text-base font-extrabold text-blue-600 dark:text-blue-400 tabular-nums">
+                  {profileStrength}%
+                </span>
+              )}
+            </div>
+
+            <div
+              className="w-full h-2.5 rounded-full bg-muted overflow-hidden"
+              role="progressbar"
+              aria-label="Profile Strength"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={profileStrength}
+            >
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${
+                  isProfileComplete
+                    ? "bg-gradient-to-r from-emerald-500 to-emerald-400"
+                    : "bg-gradient-to-r from-blue-600 to-blue-400"
+                }`}
+                style={{ width: `${profileStrength}%` }}
+              />
+            </div>
+
+            {!isProfileComplete && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {strengthBreakdown
+                  .filter((item) => !item.completed)
+                  .slice(0, 4)
+                  .map((item) => {
+                    const remainingPoints = Math.max(1, Math.round(item.weight - item.earned));
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          if (item.tabTarget === "profile") {
+                            handleOpenEditModal();
+                          } else {
+                            handleTabChange(item.tabTarget);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-muted/60 hover:bg-blue-500/10 border border-border/70 hover:border-blue-500/30 text-[11px] font-medium text-foreground transition-colors cursor-pointer"
+                        title={item.hint}
+                      >
+                        <Plus className="w-3 h-3 text-blue-600 dark:text-blue-400" />
+                        <span>{item.label}</span>
+                        <span className="text-blue-600 dark:text-blue-400 font-bold">
+                          +{remainingPoints}%
+                        </span>
+                      </button>
+                    );
+                  })}
+              </div>
+            )}
+          </Card>
+        )
+      )}
+
+      <Suspense fallback={null}>
+        <ProfileTabQuerySync onSyncTab={setActiveTab} />
+      </Suspense>
+
       {/* Profile Section Tabs */}
-      <Tabs tabs={profileTabs} activeTab={activeTab} onChange={setActiveTab} />
+      <Tabs tabs={profileTabs} activeTab={activeTab} onChange={handleTabChange} />
 
       {/* Tab 1: Overview & Skills */}
       {activeTab === "overview" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Bio & Details (7 cols) */}
-          <div className="lg:col-span-7 space-y-6">
-            <Card className="p-6 border-border/80 bg-card space-y-3">
+          <div className="lg:col-span-7 min-w-0 space-y-6">
+            <Card className="p-4 sm:p-6 border-border/80 bg-card space-y-3">
               <h3 className="font-bold text-sm uppercase tracking-wider text-muted-foreground">
                 About Me
               </h3>
               <p className="text-sm text-muted-foreground leading-relaxed">
-                {student?.bio ||
-                  "Passionate full-stack engineer and open-source contributor. Experienced in TypeScript, React, Next.js, Node.js, and Python. Winner of CalHacks 2024. Actively seeking Summer 2026 Software Engineering internships."}
+                {student?.bio?.trim()
+                  ? student.bio
+                  : "No bio added yet. Click Edit Profile to tell recruiters about your goals and experience."}
               </p>
             </Card>
 
-            <Card className="p-6 border-border/80 bg-card space-y-4">
-              <div className="flex items-center justify-between">
+            <Card className="p-4 sm:p-6 border-border/80 bg-card space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-bold text-sm uppercase tracking-wider text-muted-foreground">
                   Academic Background
                 </h3>
@@ -446,10 +614,10 @@ export default function ProfilePage() {
                   <div className="space-y-1.5">
                     <div className="font-bold text-base text-foreground flex items-center gap-2">
                       <GraduationCap className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-                      <span>{student?.university || "Stanford University"}</span>
+                      <span>{student?.university || "Add your university"}</span>
                     </div>
                     <div className="text-sm font-semibold text-blue-600 dark:text-blue-400">
-                      {student?.degree || "B.S. in Computer Science"}{" "}
+                      {student?.degree || "Add degree"}{" "}
                       {(student?.specialization || student?.branch) && (
                         <span className="text-muted-foreground font-normal">
                           • {student?.specialization || student?.branch}
@@ -457,11 +625,19 @@ export default function ProfilePage() {
                       )}
                     </div>
                     <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-2 pt-0.5">
-                      <span>{student?.yearOfStudy || "Junior (3rd Year)"}</span>
-                      <span>•</span>
-                      <span>Graduation: {student?.graduationYear || 2026}</span>
-                      <span>•</span>
-                      <span className="font-semibold text-foreground">CGPA: {student?.cgpa || "3.92 / 4.0"}</span>
+                      {student?.yearOfStudy && <span>{student.yearOfStudy}</span>}
+                      {student?.graduationYear && (
+                        <>
+                          {student?.yearOfStudy && <span>•</span>}
+                          <span>Graduation: {student.graduationYear}</span>
+                        </>
+                      )}
+                      {student?.cgpa && (
+                        <>
+                          <span>•</span>
+                          <span className="font-semibold text-foreground">CGPA: {student.cgpa}</span>
+                        </>
+                      )}
                     </div>
                   </div>
                   <Badge variant="secondary" size="sm" className="self-start sm:self-auto">
@@ -473,114 +649,77 @@ export default function ProfilePage() {
           </div>
 
           {/* Skills & External Profiles (5 cols) */}
-          <div className="lg:col-span-5 space-y-6">
-            {/* Skills Card */}
-            <Card className="p-6 border-border/80 bg-card space-y-4">
+          <div className="lg:col-span-5 min-w-0 space-y-6">
+            {/* Skills Dashboard Link Card */}
+            <Card className="p-4 sm:p-5 border-border/80 bg-card space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="font-bold text-sm uppercase tracking-wider text-muted-foreground">
-                  Core &amp; Specialized Skills
+                <h3 className="font-bold text-sm uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <Code2 className="w-4 h-4 text-blue-500" />
+                  <span>Skills &amp; Competencies</span>
                 </h3>
-                <span className="text-xs text-muted-foreground">Press enter to add</span>
+                <Link
+                  href="/dashboard/skills"
+                  className="inline-flex items-center gap-1 text-xs text-primary font-medium hover:underline"
+                >
+                  <span>Open Dashboard</span>
+                  <ExternalLink className="w-3 h-3" />
+                </Link>
               </div>
-
-              {/* Add skill input */}
-              <input
-                type="text"
-                value={newSkillInput}
-                onChange={(e) => setNewSkillInput(e.target.value)}
-                onKeyDown={handleAddSkill}
-                placeholder="Add any skill (e.g. Financial Modeling, PCR, Figma, Python)..."
-                className="w-full h-9 px-3 rounded-xl bg-muted border border-border text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-blue-500"
-              />
-
-              {/* Quick skill suggestions */}
-              <div className="space-y-1.5 pt-0.5">
-                <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                  Suggested Additions:
-                </span>
-                <div className="flex flex-wrap gap-1">
-                  {[
-                    "Financial Modeling",
-                    "Clinical Protocols",
-                    "Figma",
-                    "PCR & Bio-Analytics",
-                    "Legal Research",
-                    "Brand Strategy",
-                    "System Design",
-                    "Statistical Analysis",
-                  ]
-                    .filter((s) => !skillsList.includes(s))
-                    .slice(0, 4)
-                    .map((suggestion) => (
-                      <button
-                        key={suggestion}
-                        type="button"
-                        onClick={() => handleAddSkillDirect(suggestion)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 text-[11px] font-medium border border-blue-500/20 transition-colors"
-                      >
-                        <Plus className="w-2.5 h-2.5" />
-                        <span>{suggestion}</span>
-                      </button>
-                    ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {skillsList.map((skill) => (
-                  <span
-                    key={skill}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-muted text-xs font-medium text-foreground group border border-border/60"
-                  >
-                    <span>{skill}</span>
-                    <button
-                      onClick={() => handleRemoveSkill(skill)}
-                      className="text-muted-foreground hover:text-rose-500 opacity-60 group-hover:opacity-100 transition-opacity"
-                    >
-                      &times;
-                    </button>
-                  </span>
-                ))}
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Your verified competencies, proof items, and assessment benchmarks are managed in the dedicated Skills Dashboard.
+              </p>
+              <div className="pt-1">
+                <Link
+                  href="/dashboard/skills"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition-colors"
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>Manage Verified Skills</span>
+                  <ChevronRight className="w-3 h-3" />
+                </Link>
               </div>
             </Card>
 
             {/* External Profiles Card */}
-            <Card className="p-6 border-border/80 bg-card space-y-3">
+            <Card className="p-4 sm:p-6 border-border/80 bg-card space-y-3">
               <h3 className="font-bold text-sm uppercase tracking-wider text-muted-foreground">
                 Profiles &amp; Portfolios
               </h3>
               <div className="space-y-2 text-xs">
                 {student?.socialLinks?.github && (
-                  <div className="p-2.5 rounded-xl bg-muted/40 border border-border/60 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Github className="w-4 h-4 text-foreground" />
-                      <span className="font-medium">{student.socialLinks.github.replace("https://", "")}</span>
+                  <div className="p-2.5 rounded-xl bg-muted/40 border border-border/60 flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <Github className="w-4 h-4 text-foreground shrink-0" />
+                      <span className="font-medium truncate">{student.socialLinks.github.replace("https://", "")}</span>
                     </div>
-                    <Badge variant="secondary" size="sm">GitHub</Badge>
+                    <Badge variant="secondary" size="sm" className="shrink-0">GitHub</Badge>
                   </div>
                 )}
                 {student?.socialLinks?.linkedin && (
-                  <div className="p-2.5 rounded-xl bg-muted/40 border border-border/60 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Linkedin className="w-4 h-4 text-blue-500" />
-                      <span className="font-medium">{student.socialLinks.linkedin.replace("https://", "")}</span>
+                  <div className="p-2.5 rounded-xl bg-muted/40 border border-border/60 flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <Linkedin className="w-4 h-4 text-blue-500 shrink-0" />
+                      <span className="font-medium truncate">{student.socialLinks.linkedin.replace("https://", "")}</span>
                     </div>
-                    <Badge variant="secondary" size="sm">LinkedIn</Badge>
+                    <Badge variant="secondary" size="sm" className="shrink-0">LinkedIn</Badge>
                   </div>
                 )}
                 {student?.socialLinks?.portfolio && (
-                  <div className="p-2.5 rounded-xl bg-muted/40 border border-border/60 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Globe className="w-4 h-4 text-blue-500" />
-                      <span className="font-medium">{student.socialLinks.portfolio.replace("https://", "")}</span>
+                  <div className="p-2.5 rounded-xl bg-muted/40 border border-border/60 flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <Globe className="w-4 h-4 text-blue-500 shrink-0" />
+                      <span className="font-medium truncate">{student.socialLinks.portfolio.replace("https://", "")}</span>
                     </div>
-                    <Badge variant="emerald" size="sm">Portfolio</Badge>
+                    <Badge variant="emerald" size="sm" className="shrink-0">Portfolio</Badge>
                   </div>
                 )}
-                {(!student?.socialLinks || Object.keys(student.socialLinks).length === 0) && (
-                  <p className="text-xs text-muted-foreground italic">
-                    No external profiles added yet. Edit profile to link your portfolio or professional pages.
-                  </p>
-                )}
+                {!student?.socialLinks?.github &&
+                  !student?.socialLinks?.linkedin &&
+                  !student?.socialLinks?.portfolio && (
+                    <p className="text-xs text-muted-foreground italic">
+                      No external profiles added yet. Edit profile to link your portfolio or professional pages.
+                    </p>
+                  )}
               </div>
             </Card>
           </div>
@@ -590,8 +729,8 @@ export default function ProfilePage() {
       {/* Tab 2: Projects */}
       {activeTab === "projects" && (
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
               <h2 className="text-lg font-bold text-foreground">Proof-of-Work &amp; Projects</h2>
               <p className="text-xs text-muted-foreground">
                 Demonstrated practical work across technical prototypes, business cases, clinical research, design portfolios, and leadership.
@@ -600,6 +739,7 @@ export default function ProfilePage() {
             <Button
               variant="gradient"
               size="sm"
+              className="w-full sm:w-auto shrink-0"
               onClick={() => setIsAddProjectOpen(true)}
               leftIcon={<Plus className="w-4 h-4" />}
             >
@@ -607,33 +747,33 @@ export default function ProfilePage() {
             </Button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
             {projects.map((proj) => (
               <Card
                 key={proj.id}
                 hoverEffect
-                className="p-6 border-border/80 bg-card flex flex-col justify-between space-y-4"
+                className="p-4 sm:p-6 border-border/80 bg-card flex flex-col justify-between space-y-4 min-w-0"
               >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
+                <div className="space-y-3 min-w-0">
+                  <div className="flex items-start justify-between gap-2 min-w-0">
+                    <div className="min-w-0 flex-1">
                       <Badge variant="purple" size="sm" className="mb-1.5">
                         {proj.type}
                       </Badge>
-                      <h3 className="font-bold text-base text-foreground">
+                      <h3 className="font-bold text-base text-foreground break-words">
                         {proj.title}
                       </h3>
                     </div>
                     <button
                       onClick={() => removeProject(proj.id)}
-                      className="text-muted-foreground hover:text-rose-500 p-1 transition-colors"
+                      className="text-muted-foreground hover:text-rose-500 p-1 transition-colors shrink-0"
                       title="Remove project"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
 
-                  <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                  <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed break-words">
                     {proj.description}
                   </p>
 
@@ -649,9 +789,9 @@ export default function ProfilePage() {
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-border/60 flex items-center justify-between text-xs text-muted-foreground">
+                <div className="pt-4 border-t border-border/60 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                   <span>{proj.date}</span>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     {proj.documentUrl && (
                       <a
                         href={proj.documentUrl}
@@ -700,15 +840,29 @@ export default function ProfilePage() {
             </p>
           </div>
 
+          <input
+            ref={resumeInputRef}
+            type="file"
+            accept=".pdf,.doc,.docx"
+            className="hidden"
+            onChange={(e) => {
+              const selected = e.target.files?.[0];
+              if (selected) {
+                handleResumeFileUpload(selected);
+              }
+              e.target.value = "";
+            }}
+          />
+
           {resumeFile ? (
-            <Card className="p-6 border-border/80 bg-card space-y-5">
+            <Card className="p-4 sm:p-6 border-border/80 bg-card space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-muted/40 border border-border/60">
-                <div className="flex items-center gap-3.5">
+                <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-12 h-12 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center shrink-0">
                     <FileText className="w-6 h-6" />
                   </div>
-                  <div>
-                    <div className="font-bold text-sm text-foreground">
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm text-foreground truncate">
                       {resumeFile.fileName}
                     </div>
                     <div className="text-xs text-muted-foreground mt-0.5">
@@ -717,7 +871,7 @@ export default function ProfilePage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <Button
                     variant="outline"
                     size="sm"
@@ -730,7 +884,7 @@ export default function ProfilePage() {
                     variant="secondary"
                     size="sm"
                     onClick={() => {
-                      setResumeFile(null);
+                      updateStudentProfile({ resume: null });
                       info("Resume removed");
                     }}
                   >
@@ -741,14 +895,7 @@ export default function ProfilePage() {
 
               {/* Drag-and-drop replace zone */}
               <div
-                onClick={() => {
-                  success("Updated resume uploaded!");
-                  setResumeFile({
-                    fileName: "Alex_Rivera_Resume_Updated.pdf",
-                    fileSize: "1.3 MB",
-                    uploadedAt: "Just now",
-                  });
-                }}
+                onClick={() => resumeInputRef.current?.click()}
                 className="p-8 border-2 border-dashed border-border hover:border-blue-500 rounded-2xl bg-card hover:bg-blue-500/5 transition-all text-center cursor-pointer flex flex-col items-center justify-center group"
               >
                 <UploadCloud className="w-8 h-8 text-blue-500 mb-2 group-hover:scale-110 transition-transform" />
@@ -769,20 +916,22 @@ export default function ProfilePage() {
                   Upload a PDF resume to enable 1-click internship applications.
                 </p>
               </div>
-              <Button
-                variant="gradient"
-                size="sm"
-                onClick={() => {
-                  setResumeFile({
-                    fileName: "Alex_Rivera_SWE_Resume_2026.pdf",
-                    fileSize: "1.2 MB",
-                    uploadedAt: "Just now",
-                  });
-                  success("Resume uploaded successfully!");
-                }}
-              >
-                Upload Resume
-              </Button>
+              <div className="flex items-center justify-center gap-2">
+                <Button
+                  variant="gradient"
+                  size="sm"
+                  onClick={() => resumeInputRef.current?.click()}
+                >
+                  Choose Resume File
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleResumeFileUpload()}
+                >
+                  Use Default Resume
+                </Button>
+              </div>
             </Card>
           )}
         </div>
@@ -791,60 +940,88 @@ export default function ProfilePage() {
       {/* Tab 4: Certifications */}
       {activeTab === "certifications" && (
         <div className="space-y-6">
-          <div>
-            <h2 className="text-lg font-bold text-foreground">Verified Certifications</h2>
-            <p className="text-xs text-muted-foreground">
-              Official credentials issued by industry organizations and academic institutions.
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold text-foreground">Verified Certifications</h2>
+              <p className="text-xs text-muted-foreground">
+                Official credentials issued by industry organizations and academic institutions.
+              </p>
+            </div>
+            <Button
+              variant="gradient"
+              size="sm"
+              className="w-full sm:w-auto shrink-0"
+              onClick={() => setIsAddCertOpen(true)}
+              leftIcon={<Plus className="w-4 h-4" />}
+            >
+              Add Certification
+            </Button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <Card className="p-6 border-border/80 bg-card space-y-3">
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
-                    <Award className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-sm text-foreground">
-                      AWS Certified Solutions Architect – Associate
-                    </h3>
-                    <p className="text-xs text-muted-foreground">Amazon Web Services (AWS)</p>
-                  </div>
-                </div>
-                <Badge variant="emerald" size="sm">Verified</Badge>
+          {certificationsList.length === 0 ? (
+            <Card className="p-10 border-dashed border-border bg-card text-center space-y-3">
+              <Award className="w-10 h-10 text-muted-foreground mx-auto" />
+              <div>
+                <h3 className="font-bold text-sm text-foreground">No Certifications Added</h3>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Add verified industry certificates or academic credentials to boost your Profile Strength.
+                </p>
               </div>
-              <div className="text-xs text-muted-foreground space-y-1 pt-1">
-                <div>Issued: Jan 2025 • Credential ID: AWS-SAA-8492041</div>
-                <span className="text-blue-600 dark:text-blue-400 font-semibold hover:underline inline-flex items-center gap-1 cursor-pointer">
-                  Verify Credential <ExternalLink className="w-3 h-3" />
-                </span>
-              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsAddCertOpen(true)}
+                leftIcon={<Plus className="w-4 h-4" />}
+              >
+                Add Certification
+              </Button>
             </Card>
-
-            <Card className="p-6 border-border/80 bg-card space-y-3">
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center">
-                    <Award className="w-5 h-5" />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {certificationsList.map((cert) => (
+                <Card key={cert.id} className="p-4 sm:p-6 border-border/80 bg-card space-y-3 min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
+                        <Award className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-bold text-sm text-foreground break-words">{cert.name}</h3>
+                        <p className="text-xs text-muted-foreground break-words">{cert.issuingOrganization}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Badge variant="emerald" size="sm">Verified</Badge>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCertification(cert.id)}
+                        className="text-muted-foreground hover:text-rose-500 p-1 transition-colors"
+                        title="Remove certification"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="font-bold text-sm text-foreground">
-                      Meta Front-End Developer Certificate
-                    </h3>
-                    <p className="text-xs text-muted-foreground">Meta</p>
+                  <div className="text-xs text-muted-foreground space-y-1 pt-1">
+                    <div>
+                      Issued: {cert.issueDate}
+                      {cert.credentialId ? ` • Credential ID: ${cert.credentialId}` : ""}
+                    </div>
+                    {cert.credentialUrl && (
+                      <a
+                        href={cert.credentialUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-blue-600 dark:text-blue-400 font-semibold hover:underline inline-flex items-center gap-1"
+                      >
+                        Verify Credential <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
                   </div>
-                </div>
-                <Badge variant="emerald" size="sm">Verified</Badge>
-              </div>
-              <div className="text-xs text-muted-foreground space-y-1 pt-1">
-                <div>Issued: Sep 2024 • Credential ID: META-FED-9938210</div>
-                <span className="text-blue-600 dark:text-blue-400 font-semibold hover:underline inline-flex items-center gap-1 cursor-pointer">
-                  Verify Credential <ExternalLink className="w-3 h-3" />
-                </span>
-              </div>
-            </Card>
-          </div>
+                </Card>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -1005,6 +1182,27 @@ export default function ProfilePage() {
             />
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Input
+              label="GitHub URL"
+              placeholder="https://github.com/username"
+              value={editGithub}
+              onChange={(e) => setEditGithub(e.target.value)}
+            />
+            <Input
+              label="LinkedIn URL"
+              placeholder="https://linkedin.com/in/username"
+              value={editLinkedin}
+              onChange={(e) => setEditLinkedin(e.target.value)}
+            />
+            <Input
+              label="Portfolio URL"
+              placeholder="https://yourportfolio.dev"
+              value={editPortfolio}
+              onChange={(e) => setEditPortfolio(e.target.value)}
+            />
+          </div>
+
           <div className="flex justify-end gap-2 pt-2">
             <Button
               type="button"
@@ -1016,6 +1214,67 @@ export default function ProfilePage() {
             </Button>
             <Button type="submit" variant="gradient" size="sm">
               Save Changes
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Add Certification Modal */}
+      <Modal
+        isOpen={isAddCertOpen}
+        onClose={() => setIsAddCertOpen(false)}
+        title="Add Certification"
+        description="Add verified industry certificates, licenses, or academic credentials."
+        maxWidth="lg"
+      >
+        <form onSubmit={handleAddCertification} className="space-y-4">
+          <Input
+            label="Certification Name"
+            placeholder="e.g. AWS Certified Solutions Architect – Associate"
+            value={newCertName}
+            onChange={(e) => setNewCertName(e.target.value)}
+            required
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input
+              label="Issuing Organization"
+              placeholder="e.g. Amazon Web Services"
+              value={newCertOrg}
+              onChange={(e) => setNewCertOrg(e.target.value)}
+              required
+            />
+            <Input
+              label="Issue Date"
+              placeholder="e.g. Jan 2025"
+              value={newCertDate}
+              onChange={(e) => setNewCertDate(e.target.value)}
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input
+              label="Credential ID (Optional)"
+              placeholder="e.g. AWS-SAA-8492041"
+              value={newCertId}
+              onChange={(e) => setNewCertId(e.target.value)}
+            />
+            <Input
+              label="Verification URL (Optional)"
+              placeholder="https://..."
+              value={newCertUrl}
+              onChange={(e) => setNewCertUrl(e.target.value)}
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setIsAddCertOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="gradient" size="sm">
+              Add Certification
             </Button>
           </div>
         </form>

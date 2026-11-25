@@ -354,7 +354,13 @@ export default function AssessmentWorkspacePage({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-neutral-200 dark:border-neutral-800">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <Link href="/dashboard/recruiter/assessments">
+              <Link
+                href={
+                  assessment.driveId
+                    ? `/dashboard/recruiter/drives/${assessment.driveId}/assessments`
+                    : "/dashboard/recruiter/drives?stage=assessments"
+                }
+              >
                 <Button variant="ghost" size="sm" className="p-1.5 h-auto text-neutral-500">
                   <ArrowLeft className="w-4 h-4" />
                 </Button>
@@ -658,7 +664,7 @@ export default function AssessmentWorkspacePage({
             </div>
 
             {/* Merit Table */}
-            <div className="border border-neutral-200 dark:border-neutral-800 rounded-xl overflow-hidden bg-white dark:bg-neutral-900">
+            <div className="border border-neutral-200 dark:border-neutral-800 rounded-xl overflow-x-auto bg-white dark:bg-neutral-900">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/50 font-semibold text-neutral-600 dark:text-neutral-300">
@@ -823,7 +829,7 @@ export default function AssessmentWorkspacePage({
               </Button>
             </div>
 
-            <div className="border border-neutral-200 dark:border-neutral-800 rounded-xl overflow-hidden bg-white dark:bg-neutral-900">
+            <div className="border border-neutral-200 dark:border-neutral-800 rounded-xl overflow-x-auto bg-white dark:bg-neutral-900">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b bg-neutral-50 dark:bg-neutral-800/50 text-neutral-600 dark:text-neutral-300 font-semibold">
@@ -946,7 +952,7 @@ export default function AssessmentWorkspacePage({
         {/* TAB 6: RESULTS */}
         {activeTab === "results" && (
           <div className="space-y-4">
-            <div className="border border-neutral-200 dark:border-neutral-800 rounded-xl overflow-hidden bg-white dark:bg-neutral-900">
+            <div className="border border-neutral-200 dark:border-neutral-800 rounded-xl overflow-x-auto bg-white dark:bg-neutral-900">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b bg-neutral-50 dark:bg-neutral-800/50 font-semibold text-neutral-600 dark:text-neutral-300">

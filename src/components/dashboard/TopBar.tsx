@@ -25,10 +25,17 @@ import { Badge } from "@/components/ui/Badge";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { getTimeAwareGreeting, cn } from "@/lib/utils";
+import { useProfileStrength } from "@/lib/use-profile-strength";
 
 export function TopBar() {
   const router = useRouter();
   const { user, role } = useAuth();
+  const {
+    strength: profileStrength,
+    isLoading: isStrengthLoading,
+    hasData: hasStrengthData,
+    isComplete: isProfileComplete,
+  } = useProfileStrength();
   const pathname = usePathname();
   const normRole = (role || "STUDENT").toUpperCase();
   const isRecruiter = ["RECRUITER", "COMPANY_ADMIN"].includes(normRole);
@@ -163,16 +170,19 @@ export function TopBar() {
           <Calendar className="w-4 h-4" />
         </Link>
 
-        {/* Notifications Popover Trigger */}
+          {/* Notifications Popover Trigger */}
         <div className="relative">
           <button
             onClick={() => setIsNotifOpen(!isNotifOpen)}
             className="relative p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             aria-label="Notifications"
+            title="Notifications"
           >
             <Bell className="w-4 h-4" />
             {activeUnreadCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-primary ring-2 ring-card animate-pulse" />
+              <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-card shadow-xs">
+                {activeUnreadCount > 9 ? "9+" : activeUnreadCount}
+              </span>
             )}
           </button>
 
@@ -183,7 +193,7 @@ export function TopBar() {
                 className="fixed inset-0 z-40"
                 onClick={() => setIsNotifOpen(false)}
               />
-              <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-border bg-card shadow-2xl z-50 overflow-hidden animate-slide-up">
+              <div className="fixed inset-x-3 top-[4.25rem] sm:inset-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-96 rounded-2xl border border-border bg-card shadow-2xl z-50 overflow-hidden animate-slide-up">
                 <div className="p-4 border-b border-border/60 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <h4 className="font-bold text-sm text-foreground">
@@ -283,7 +293,7 @@ export function TopBar() {
                 Quick Navigation
               </div>
 
-              {role === "recruiter" ? (
+              {isRecruiter ? (
                 <>
                   <button
                     onClick={() => {
@@ -368,7 +378,13 @@ export function TopBar() {
                       <User className="w-4 h-4 text-emerald-500" />
                       <span>Manage Proof-of-Work Projects &amp; Resume</span>
                     </div>
-                    <span className="text-[11px] text-muted-foreground">85% Complete</span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {isStrengthLoading || !hasStrengthData || profileStrength === null
+                        ? "Profile"
+                        : isProfileComplete
+                        ? "Complete"
+                        : `${profileStrength}% Complete`}
+                    </span>
                   </button>
                 </>
               )}

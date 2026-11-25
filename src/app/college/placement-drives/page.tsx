@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/context/ToastContext";
+import { CompanyLogo } from "@/components/shared/CompanyLogo";
 
 export default function CollegePlacementDrivesPage() {
   const { success, error } = useToast();
@@ -143,11 +144,12 @@ export default function CollegePlacementDrivesPage() {
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="flex items-start gap-4">
                     <div className="w-14 h-14 rounded-2xl bg-muted border border-border flex items-center justify-center font-black text-foreground text-lg overflow-hidden shrink-0">
-                      {drive.companyLogo ? (
-                        <img src={drive.companyLogo} alt={drive.company} className="w-full h-full object-cover" />
-                      ) : (
-                        drive.company.slice(0, 2).toUpperCase()
-                      )}
+                      <CompanyLogo
+                        src={drive.companyLogo}
+                        company={drive.company}
+                        className="w-full h-full object-cover"
+                        fallbackMode="initials"
+                      />
                     </div>
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">

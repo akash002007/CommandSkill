@@ -1,8 +1,38 @@
-/** @type {import('next').NextConfig} */
-const nextConfig = {
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants.js";
+
+/** @type {(phase: string) => import('next').NextConfig} */
+const createNextConfig = (phase) => ({
+  // Isolate development artifacts from production `next build` output so
+  // running a build while `next dev` is active never corrupts `.next`.
+  distDir:
+    process.env.NEXT_DIST_DIR ||
+    (phase === PHASE_DEVELOPMENT_SERVER ? ".next-dev" : ".next"),
   reactStrictMode: true,
-};
+  compress: true,
+  poweredByHeader: false,
+  experimental: {
+    optimizePackageImports: ["lucide-react", "framer-motion"],
+  },
+  headers: async () => [
+    {
+      source: "/_next/static/:path*",
+      headers: [
+        {
+          key: "Cache-Control",
+          value: "public, max-age=31536000, immutable",
+        },
+      ],
+    },
+  ],
+  images: {
+    formats: ["image/avif", "image/webp"],
+    remotePatterns: [
+      { protocol: "https", hostname: "images.unsplash.com" },
+      { protocol: "https", hostname: "upload.wikimedia.org" },
+      { protocol: "https", hostname: "avatars.githubusercontent.com" },
+      { protocol: "https", hostname: "lh3.googleusercontent.com" },
+    ],
+  },
+});
 
-export default nextConfig;
-
-
+export default createNextConfig;

@@ -8,10 +8,28 @@ import {
   getRecruitmentDriveById,
   getStagesForDrive,
   logRecruiterAction,
+  resolveDriveCompanyId,
+  StoreUnavailableError,
 } from "@/lib/recruitment-store";
 import { authorizeResourceAccess } from "@/lib/authorization";
 import { evaluateCandidateEligibility } from "@/lib/eligibility-engine";
 import { RecruitmentApplication } from "@/types";
+
+const PENDING_REVIEW_STATUSES = new Set([
+  "SUBMITTED",
+  "ELIGIBLE",
+  "REQUIRES_MANUAL_REVIEW",
+  "PENDING",
+  "APPLIED",
+  "UNDER REVIEW",
+  "UNDER_REVIEW",
+]);
+
+function getEffectiveCompanyId(recruiter: { id: string; company_id?: string }): string | undefined {
+  if (recruiter.company_id && recruiter.company_id.trim()) return recruiter.company_id.trim();
+  if (recruiter.id === "recruiter_01") return "comp_stripe";
+  return undefined;
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -20,7 +38,16 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: auth.error || "Unauthorized" }, { status: auth.status || 401 });
     }
 
+    const companyId = getEffectiveCompanyId(auth.recruiter);
+    if (!companyId) {
+      return NextResponse.json(
+        { error: "Forbidden: Recruiter account is not bound to a company." },
+        { status: 403 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
+    const countsOnly = searchParams.get("countsOnly") === "1" || searchParams.get("countsOnly") === "true";
     const driveId = searchParams.get("driveId") || "all";
     const status = searchParams.get("status") || "all";
     const eligibilityStatus = searchParams.get("eligibilityStatus") || "all";
@@ -41,9 +68,11 @@ export async function GET(request: NextRequest) {
       if (!drive) {
         return NextResponse.json({ error: "Recruitment drive not found." }, { status: 404 });
       }
-      const driveCompanyId =
-        drive.companyId || (drive.company.toLowerCase() === "stripe" ? "comp_stripe" : "comp_openai");
-      const isAuthorized = authorizeResourceAccess(auth.recruiter, { companyId: driveCompanyId });
+      const driveCompanyId = resolveDriveCompanyId(drive);
+      const isAuthorized = authorizeResourceAccess(
+        { ...auth.recruiter, company_id: companyId },
+        { companyId: driveCompanyId }
+      );
       if (!isAuthorized) {
         return NextResponse.json(
           { error: "Forbidden: You do not have permission to view applications for this recruitment drive." },
@@ -52,9 +81,25 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    if (countsOnly) {
+      const applications = getApplications({ companyId, driveId });
+      let pendingReviewCount = 0;
+      for (const app of applications) {
+        if (PENDING_REVIEW_STATUSES.has((app.status || "").trim().toUpperCase())) {
+          pendingReviewCount += 1;
+        }
+      }
+      return NextResponse.json({
+        success: true,
+        pendingReviewCount,
+        totalCount: applications.length,
+      });
+    }
+
     // If client requested pagination or stageId filtering
     if (page !== undefined || pageSize !== undefined || stageId !== "all") {
       const paginated = getPaginatedApplications({
+        companyId,
         driveId,
         status,
         eligibilityStatus,
@@ -77,8 +122,9 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Default legacy response with stageCounts aggregate
+    // Default legacy response with stageCounts aggregate (scoped to recruiter's company)
     const applications = getApplications({
+      companyId,
       driveId,
       status,
       eligibilityStatus,
@@ -95,6 +141,12 @@ export async function GET(request: NextRequest) {
       stageCounts,
     });
   } catch (err) {
+    if (err instanceof StoreUnavailableError || (err as any)?.code === "STORE_UNAVAILABLE") {
+      return NextResponse.json(
+        { error: "Recruitment database is temporarily unavailable.", code: "STORE_UNAVAILABLE" },
+        { status: 503 }
+      );
+    }
     console.error("[GET /api/recruiter/applications] Error:", err);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }

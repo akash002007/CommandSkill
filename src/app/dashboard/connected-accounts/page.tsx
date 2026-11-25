@@ -186,10 +186,11 @@ export default function ConnectedAccountsPage() {
     }
   }, [searchParams, fetchGithubConnection, router, success, toastError]);
 
-  // Polling interval when GitHub sync status is SYNCING
+  // Polling interval when GitHub sync status is SYNCING (skips hidden tabs)
   useEffect(() => {
     if (!githubConnection || githubConnection.syncStatus !== "SYNCING") return;
     const timer = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
       fetchGithubConnection();
     }, 3000);
     return () => clearInterval(timer);

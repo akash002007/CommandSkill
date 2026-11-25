@@ -46,6 +46,7 @@ export const defaultStudentUser: StudentProfile = {
   },
   status: "Open to Summer 2026 Internships",
   skills: [
+    "JavaScript",
     "TypeScript",
     "React",
     "Next.js",

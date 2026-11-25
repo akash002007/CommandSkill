@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   createSupabaseServerClient,
   getAuthenticatedStudent,
+  isSupabaseConfigured,
 } from "@/lib/supabase/server";
 import { localAppliedInternships } from "@/lib/supabase/mock-data";
 import { requireVerifiedStudent } from "@/lib/student-access-server";
@@ -52,52 +53,53 @@ export async function POST(
       );
     }
 
-    // 3. Initialize Supabase Server Client
-    const supabase = await createSupabaseServerClient();
-
+    // 3. Query Supabase Server Client only when configured
     let createdRecord: any = null;
 
-    try {
-      // Check if existing application in Supabase
-      const { data: existingApp } = await supabase
-        .from("applications")
-        .select("id, status")
-        .eq("user_id", studentId)
-        .eq("internship_id", internshipId)
-        .maybeSingle();
+    if (isSupabaseConfigured()) {
+      const supabase = await createSupabaseServerClient();
+      try {
+        // Check if existing application in Supabase
+        const { data: existingApp } = await supabase
+          .from("applications")
+          .select("id, status")
+          .eq("user_id", studentId)
+          .eq("internship_id", internshipId)
+          .maybeSingle();
 
-      if (existingApp) {
-        localAppliedInternships.add(internshipId);
-        return NextResponse.json(
-          { error: "You have already applied for this internship" },
-          { status: 400 }
-        );
-      }
-
-      // Insert new application record with status 'SUBMITTED'
-      const { data: newApp, error: insertError } = await supabase
-        .from("applications")
-        .insert({
-          user_id: studentId,
-          internship_id: internshipId,
-          status: "SUBMITTED",
-          notes: notes || undefined,
-        })
-        .select()
-        .single();
-
-      if (!insertError && newApp) {
-        createdRecord = newApp;
-
-        // Optionally increment applicants_count on the internship
-        try {
-          await supabase.rpc("increment_applicants", { row_id: internshipId });
-        } catch {
-          // Non-critical if RPC doesn't exist
+        if (existingApp) {
+          localAppliedInternships.add(internshipId);
+          return NextResponse.json(
+            { error: "You have already applied for this internship" },
+            { status: 400 }
+          );
         }
+
+        // Insert new application record with status 'SUBMITTED'
+        const { data: newApp, error: insertError } = await supabase
+          .from("applications")
+          .insert({
+            user_id: studentId,
+            internship_id: internshipId,
+            status: "SUBMITTED",
+            notes: notes || undefined,
+          })
+          .select()
+          .single();
+
+        if (!insertError && newApp) {
+          createdRecord = newApp;
+
+          // Optionally increment applicants_count on the internship
+          try {
+            await supabase.rpc("increment_applicants", { row_id: internshipId });
+          } catch {
+            // Non-critical if RPC doesn't exist
+          }
+        }
+      } catch {
+        // Supabase connection unavailable, fall back to memory
       }
-    } catch {
-      // Supabase connection unavailable, fall back to memory
     }
 
     // Mark as applied locally

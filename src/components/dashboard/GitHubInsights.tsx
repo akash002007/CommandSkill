@@ -108,10 +108,11 @@ export function GitHubInsights({ userId, onSyncClick, isSyncingManual }: GitHubI
     fetchInsights();
   }, [fetchInsights]);
 
-  // Poll when status is SYNCING
+  // Poll when status is SYNCING (skips hidden tabs)
   useEffect(() => {
     if (!data?.sync || data.sync.status !== "SYNCING") return;
     const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
       fetchInsights();
     }, 3000);
     return () => clearInterval(interval);

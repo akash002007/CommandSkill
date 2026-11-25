@@ -148,7 +148,7 @@ export default function AdminTrustSafetyOverviewPage() {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0 text-xs">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 text-xs">
           <Link
             href="/admin/verification"
             className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 transition-colors"
@@ -165,7 +165,7 @@ export default function AdminTrustSafetyOverviewPage() {
       </div>
 
       {/* KPI Stats Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-3.5">
         {/* Open Reports */}
         <div className="bg-slate-900/60 border border-white/10 rounded-2xl p-4 space-y-2">
           <div className="flex items-center justify-between text-slate-400">

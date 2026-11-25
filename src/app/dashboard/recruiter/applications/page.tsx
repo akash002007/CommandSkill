@@ -30,6 +30,7 @@ import { RoleGuard } from "@/components/dashboard/RoleGuard";
 import { useToast } from "@/context/ToastContext";
 import { StructuredCandidateModal } from "@/components/recruiter/StructuredCandidateModal";
 import { RecruitmentApplication, RecruitmentDrive, RecruitmentApplicationStatus } from "@/types";
+import { notifyRecruiterAppsUpdated } from "@/lib/use-recruiter-counts";
 
 export default function RecruiterApplicationsPage() {
   const router = useRouter();
@@ -107,6 +108,7 @@ export default function RecruiterApplicationsPage() {
       if (res.ok) {
         success(`Status updated to ${newStatus.replace("_", " ")}`);
         fetchApplications();
+        notifyRecruiterAppsUpdated();
         setIsModalOpen(false);
       }
     } catch (err) {
@@ -125,6 +127,7 @@ export default function RecruiterApplicationsPage() {
       if (res.ok) {
         success("Manual eligibility override authorized & logged to audit trail.");
         fetchApplications();
+        notifyRecruiterAppsUpdated();
         setIsModalOpen(false);
       }
     } catch (err) {
@@ -161,6 +164,7 @@ export default function RecruiterApplicationsPage() {
         success(`Bulk ${action.toLowerCase()} completed for ${data.processedCount} candidates.`);
         setSelectedAppIds([]);
         fetchApplications();
+        notifyRecruiterAppsUpdated();
       }
     } catch (err) {
       toastError("Failed executing bulk action.");
@@ -192,7 +196,13 @@ export default function RecruiterApplicationsPage() {
               <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
               Refresh
             </Button>
-            <Link href="/dashboard/recruiter/screening">
+            <Link
+              href={
+                selectedDriveFilter !== "all"
+                  ? `/dashboard/recruiter/drives/${selectedDriveFilter}/screening`
+                  : "/dashboard/recruiter/drives?stage=screening"
+              }
+            >
               <Button variant="gradient" size="sm" leftIcon={<UserCheck className="w-4 h-4" />}>
                 Screening Workbench
               </Button>

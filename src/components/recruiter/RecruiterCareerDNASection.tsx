@@ -17,6 +17,7 @@ import {
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { getClientAuthHeaders } from "@/lib/auth-client";
 
 export interface CareerDNAPayload {
   score?: number;
@@ -90,7 +91,10 @@ export function RecruiterCareerDNASection({
     setHasError(false);
 
     try {
-      const res = await fetch(`/api/student/career-dna?userId=${encodeURIComponent(studentId)}`);
+      const res = await fetch(
+        `/api/student/career-dna?userId=${encodeURIComponent(studentId)}`,
+        { headers: getClientAuthHeaders() }
+      );
       if (res.ok) {
         const data = await res.json();
         if (data.exists && data.careerDNA) {
@@ -437,9 +441,9 @@ export function RecruiterCareerDNASection({
                     <AlertTriangle className="w-3.5 h-3.5" /> Growth & Next Steps
                   </span>
                   <div className="space-y-1">
-                    {dna.skillGaps.slice(0, 2).map((gap, idx) => (
+                    {dna.skillGaps.slice(0, 2).map((gap: any, idx) => (
                       <div key={idx} className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800 dark:text-amber-300 font-medium">
-                        • {gap}
+                        • {typeof gap === "string" ? gap : gap?.message || gap?.name || String(gap)}
                       </div>
                     ))}
                   </div>

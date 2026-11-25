@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRecruiter } from "@/lib/supabase/server";
+import { authorizeResourceAccess } from "@/lib/authorization";
 import {
   getRecruitmentResults,
   publishRecruitmentResults,
+  getRecruitmentDriveById,
+  resolveDriveCompanyId,
 } from "@/lib/recruitment-store";
 
 export async function GET(request: NextRequest) {
@@ -17,6 +20,24 @@ export async function GET(request: NextRequest) {
 
     if (!driveId) {
       return NextResponse.json({ error: "driveId query parameter is required." }, { status: 400 });
+    }
+
+    const drive = getRecruitmentDriveById(driveId);
+    if (!drive) {
+      return NextResponse.json({ error: "Recruitment drive not found." }, { status: 404 });
+    }
+    const companyId =
+      auth.recruiter.company_id || (auth.recruiter.id === "recruiter_01" ? "comp_stripe" : undefined);
+    if (
+      !authorizeResourceAccess(
+        { ...auth.recruiter, company_id: companyId },
+        { companyId: resolveDriveCompanyId(drive) }
+      )
+    ) {
+      return NextResponse.json(
+        { error: "Forbidden: You do not have permission to view results for this drive." },
+        { status: 403 }
+      );
     }
 
     const results = getRecruitmentResults(driveId);
@@ -41,6 +62,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: "driveId and finalRoster array are required." },
         { status: 400 }
+      );
+    }
+
+    const drive = getRecruitmentDriveById(driveId);
+    if (!drive) {
+      return NextResponse.json({ error: "Recruitment drive not found." }, { status: 404 });
+    }
+    const companyId =
+      auth.recruiter.company_id || (auth.recruiter.id === "recruiter_01" ? "comp_stripe" : undefined);
+    if (
+      !authorizeResourceAccess(
+        { ...auth.recruiter, company_id: companyId },
+        { companyId: resolveDriveCompanyId(drive) }
+      )
+    ) {
+      return NextResponse.json(
+        { error: "Forbidden: You do not have permission to publish results for this drive." },
+        { status: 403 }
       );
     }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
 import {
   User,
   UserRole,
@@ -228,6 +228,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Initialize from localStorage and cookies on mount & sync with server
   useEffect(() => {
+    const controller = new AbortController();
     try {
       const cookieToken = typeof document !== "undefined"
         ? document.cookie
@@ -253,15 +254,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const resolvedRole = normalizeRole(storedRole || parsedUser.role || "STUDENT");
         setRole(resolvedRole);
 
-        // If student, sync latest from backend
+        // If student, sync latest verification status from backend
         if (resolvedRole === "STUDENT" && parsedUser.id) {
-          fetch(`/api/student/verification?studentId=${encodeURIComponent(parsedUser.id)}`)
-            .then((r) => r.json())
+          fetch(`/api/student/verification?studentId=${encodeURIComponent(parsedUser.id)}`, {
+            signal: controller.signal,
+          })
+            .then((r) => (r.ok ? r.json() : null))
             .then((d) => {
-              if (d.student) {
+              if (d?.student) {
                 const synched: StudentProfile = {
                   ...parsedUser,
                   ...d.student,
+                  role: normalizeRole(d.student.role || resolvedRole),
                   verificationStatus: d.student.verificationStatus || d.verificationStatus,
                 };
                 setUser(synched);
@@ -276,6 +280,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsLoaded(true);
     }
+
+    const handleStorageSync = (e: StorageEvent) => {
+      if (e.key !== AUTH_STORAGE_KEY && e.key !== ROLE_STORAGE_KEY) return;
+      try {
+        const nextUserJson = localStorage.getItem(AUTH_STORAGE_KEY);
+        const nextRole = localStorage.getItem(ROLE_STORAGE_KEY);
+        if (!nextUserJson) {
+          setUser(null);
+          setRole("STUDENT");
+          return;
+        }
+        const parsed = JSON.parse(nextUserJson);
+        setUser(parsed);
+        setRole(normalizeRole(nextRole || parsed?.role || "STUDENT"));
+      } catch {
+        // Ignore malformed cross-tab storage writes
+      }
+    };
+
+    window.addEventListener("storage", handleStorageSync);
+    return () => {
+      controller.abort();
+      window.removeEventListener("storage", handleStorageSync);
+    };
   }, []);
 
   const login = (email: string, rawRole: UserRole, customName?: string) => {
@@ -675,10 +703,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateRecruiterProfile = (updates: Partial<RecruiterProfile>) => {
-    if (!user || user.role !== "recruiter") return;
-    const updated = { ...user, ...updates } as RecruiterProfile;
-    setUser(updated);
-    persistSession(updated, "recruiter");
+    if (!user || !["recruiter", "company_admin"].includes((user.role || "").toLowerCase())) return;
+    setUser((prev) => {
+      if (!prev || !["recruiter", "company_admin"].includes((prev.role || "").toLowerCase())) return prev;
+      const updated = { ...prev, ...updates } as RecruiterProfile;
+      persistSession(updated, updated.role);
+      return updated;
+    });
   };
 
   const logout = () => {
@@ -784,13 +815,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateStudentProfile = (updates: Partial<StudentProfile>) => {
-    if (!user || user.role !== "student") return;
-    const updated = { ...user, ...updates } as StudentProfile;
-    setUser(updated);
-    persistSession(updated, "student");
+    if (!user || (user.role || "").toLowerCase() !== "student") return;
+    setUser((prev) => {
+      if (!prev || (prev.role || "").toLowerCase() !== "student") return prev;
+      const updated = { ...prev, ...updates } as StudentProfile;
+      persistSession(updated, updated.role);
+      return updated;
+    });
 
-    // Push to server API in background
-    fetch(`/api/admin/students/${encodeURIComponent(updated.id)}`, {
+    // Push editable fields to student profile API in background so changes persist across reloads
+    fetch("/api/student/profile", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
@@ -895,7 +929,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     setUser(updatedProfile);
-    persistSession(updatedProfile, "student");
+    persistSession(updatedProfile, normalizeRole(updatedProfile.role || "STUDENT"));
 
     return {
       success: autoPassed,
@@ -941,7 +975,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           verificationStatus: "manual_review_requested",
         };
         setUser(updatedProfile);
-        persistSession(updatedProfile, "student");
+        persistSession(updatedProfile, normalizeRole(updatedProfile.role || "STUDENT"));
         return {
           success: true,
           status: "MANUAL_REVIEW_REQUESTED",
@@ -957,7 +991,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       verificationStatus: "manual_review_requested",
     };
     setUser(fallbackProfile);
-    persistSession(fallbackProfile, "student");
+    persistSession(fallbackProfile, normalizeRole(fallbackProfile.role || "STUDENT"));
     return {
       success: true,
       status: "MANUAL_REVIEW_REQUESTED",
@@ -972,7 +1006,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     personalEmail?: string;
     notes?: string;
   }): Promise<void> => {
-    if (!user || user.role !== "student") return;
+    if (!user || (user.role || "").toLowerCase() !== "student") return;
     const student = user as StudentProfile;
     const verificationId = student.verificationRequest?.verificationId || "VER-CURRENT";
 
@@ -988,8 +1022,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (res.ok) {
         const json = await res.json();
         if (json.student) {
-          setUser(json.student);
-          persistSession(json.student, "student");
+          const synced = { ...json.student, role: normalizeRole(json.student.role || student.role) };
+          setUser(synced);
+          persistSession(synced, synced.role);
           return;
         }
       }
@@ -1030,11 +1065,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     setUser(updatedProfile);
-    persistSession(updatedProfile, "student");
+    persistSession(updatedProfile, updatedProfile.role);
   };
 
   const reviewVerification = async (status: "approved" | "rejected", rejectionReason?: string) => {
-    if (!user || user.role !== "student") return;
+    if (!user || (user.role || "").toLowerCase() !== "student") return;
     const student = user as StudentProfile;
     const currentReq = student.verificationRequest;
     const verId = currentReq?.verificationId || currentReq?.id || "VER-2026-004812";
@@ -1086,7 +1121,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     setUser(updatedProfile);
-    persistSession(updatedProfile, "student");
+    persistSession(updatedProfile, updatedProfile.role);
   };
 
   const resetVerificationForResubmission = async () => {
@@ -1112,35 +1147,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     setUser(updatedProfile);
-    persistSession(updatedProfile, "student");
+    persistSession(updatedProfile, normalizeRole(updatedProfile.role || "STUDENT"));
   };
 
+  const authValue = useMemo(
+    () => ({
+      user,
+      role,
+      isAuthenticated: !!user,
+      isLoaded,
+      login,
+      loginWithCredentials,
+      loginWithGoogle,
+      loginWithDemo,
+      resetPassword,
+      registerStudent,
+      registerRecruiter,
+      logout,
+      switchRole,
+      updateStudentProfile,
+      updateRecruiterProfile,
+      submitStudentVerification,
+      requestManualReview,
+      resubmitStudentVerification,
+      reviewVerification,
+      resetVerificationForResubmission,
+      refreshUserSession,
+    }),
+    // Only state fields change reactively across renders; handler functions depend on current closure when invoked
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [user, role, isLoaded]
+  );
+
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        role,
-        isAuthenticated: !!user,
-        isLoaded,
-        login,
-        loginWithCredentials,
-        loginWithGoogle,
-        loginWithDemo,
-        resetPassword,
-        registerStudent,
-        registerRecruiter,
-        logout,
-        switchRole,
-        updateStudentProfile,
-        updateRecruiterProfile,
-        submitStudentVerification,
-        requestManualReview,
-        resubmitStudentVerification,
-        reviewVerification,
-        resetVerificationForResubmission,
-        refreshUserSession,
-      }}
-    >
+    <AuthContext.Provider value={authValue}>
       {children}
     </AuthContext.Provider>
   );

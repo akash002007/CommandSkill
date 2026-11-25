@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 export interface TabItem {
@@ -19,7 +18,7 @@ export interface TabsProps {
   variant?: "pill" | "line";
 }
 
-export function Tabs({
+export const Tabs = React.memo(function Tabs({
   tabs,
   activeTab,
   onChange,
@@ -28,15 +27,24 @@ export function Tabs({
 }: TabsProps) {
   if (variant === "line") {
     return (
-      <div className={cn("flex items-center gap-6 border-b border-border", className)}>
+      <div
+        role="tablist"
+        className={cn(
+          "flex items-center gap-4 sm:gap-6 border-b border-border overflow-x-auto no-scrollbar max-w-full",
+          className
+        )}
+      >
         {tabs.map((tab) => {
           const isActive = tab.id === activeTab;
           return (
             <button
               key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
               onClick={() => onChange(tab.id)}
               className={cn(
-                "relative pb-3 text-sm font-medium transition-colors flex items-center gap-2",
+                "relative pb-3 text-sm font-medium transition-colors flex items-center gap-2 shrink-0 whitespace-nowrap",
                 isActive
                   ? "text-blue-600 dark:text-blue-400 font-semibold"
                   : "text-muted-foreground hover:text-foreground"
@@ -56,13 +64,13 @@ export function Tabs({
                   {tab.count}
                 </span>
               )}
-              {isActive && (
-                <motion.div
-                  layoutId="activeTabLine"
-                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600 dark:bg-blue-400"
-                  transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                />
-              )}
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600 dark:bg-blue-400 transition-transform duration-200 origin-left",
+                  isActive ? "scale-x-100" : "scale-x-0"
+                )}
+              />
             </button>
           );
         })}
@@ -72,8 +80,9 @@ export function Tabs({
 
   return (
     <div
+      role="tablist"
       className={cn(
-        "inline-flex items-center p-1 rounded-xl bg-muted/70 border border-border/60 gap-1 overflow-x-auto max-w-full",
+        "inline-flex items-center p-1 rounded-xl bg-muted/70 border border-border/60 gap-1 overflow-x-auto no-scrollbar max-w-full",
         className
       )}
     >
@@ -82,21 +91,17 @@ export function Tabs({
         return (
           <button
             key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={isActive}
             onClick={() => onChange(tab.id)}
             className={cn(
-              "relative px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-2 shrink-0 select-none",
+              "relative px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all duration-150 flex items-center gap-2 shrink-0 select-none whitespace-nowrap",
               isActive
-                ? "text-foreground font-semibold shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
+                ? "bg-card border border-border/80 text-foreground font-semibold shadow-xs"
+                : "border border-transparent text-muted-foreground hover:text-foreground"
             )}
           >
-            {isActive && (
-              <motion.div
-                layoutId="activeTabPill"
-                className="absolute inset-0 rounded-lg bg-card border border-border/80 shadow-xs"
-                transition={{ type: "spring", stiffness: 450, damping: 32 }}
-              />
-            )}
             <span className="relative z-10 flex items-center gap-1.5">
               {tab.icon}
               {tab.label}
@@ -118,4 +123,4 @@ export function Tabs({
       })}
     </div>
   );
-}
+});

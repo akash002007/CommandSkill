@@ -5,8 +5,15 @@ import {
   saveRecruitmentDrive,
   logRecruiterAction,
   getStagesForDrive,
+  StoreUnavailableError,
 } from "@/lib/recruitment-store";
 import { RecruitmentDrive } from "@/types";
+
+function getEffectiveCompanyId(recruiter: { id: string; company_id?: string }): string | undefined {
+  if (recruiter.company_id && recruiter.company_id.trim()) return recruiter.company_id.trim();
+  if (recruiter.id === "recruiter_01") return "comp_stripe";
+  return undefined;
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -15,11 +22,19 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: auth.error || "Unauthorized" }, { status: auth.status || 401 });
     }
 
+    const companyId = getEffectiveCompanyId(auth.recruiter);
+    if (!companyId) {
+      return NextResponse.json(
+        { error: "Forbidden: Recruiter account is not bound to a company." },
+        { status: 403 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status") || "all";
     const search = (searchParams.get("search") || "").trim().toLowerCase();
 
-    let drives = getRecruitmentDrives();
+    let drives = getRecruitmentDrives({ companyId });
 
     if (status !== "all") {
       drives = drives.filter((d) => d.status.toLowerCase() === status.toLowerCase());
@@ -37,6 +52,12 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ success: true, drives });
   } catch (err) {
+    if (err instanceof StoreUnavailableError || (err as any)?.code === "STORE_UNAVAILABLE") {
+      return NextResponse.json(
+        { error: "Recruitment database is temporarily unavailable.", code: "STORE_UNAVAILABLE" },
+        { status: 503 }
+      );
+    }
     console.error("[GET /api/recruiter/drives] Error:", err);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
@@ -49,11 +70,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: auth.error || "Unauthorized" }, { status: auth.status || 401 });
     }
 
+    const companyId = getEffectiveCompanyId(auth.recruiter);
+    if (!companyId) {
+      return NextResponse.json(
+        { error: "Forbidden: Recruiter account is not bound to a company." },
+        { status: 403 }
+      );
+    }
+
     const body = await request.json();
     const {
       title,
       position,
       description,
+      company,
+      companyLogo,
       department,
       employmentType,
       workMode,
@@ -77,14 +108,26 @@ export async function POST(request: NextRequest) {
 
     const driveId = `drive_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
     const initialStages = stages && stages.length > 0 ? stages : getStagesForDrive(driveId);
+    const derivedCompanyName =
+      typeof company === "string" && company.trim()
+        ? company.trim()
+        : companyId === "comp_openai"
+        ? "OpenAI"
+        : companyId === "comp_stripe"
+        ? "Stripe"
+        : companyId.replace(/^comp_/, "");
 
     const newDrive: RecruitmentDrive = {
       id: driveId,
       title: title.trim(),
       position: position.trim(),
       description: description?.trim() || "",
-      company: "Stripe",
-      companyLogo: "https://upload.wikimedia.org/wikipedia/commons/b/ba/Stripe_Logo%2C_revised_2016.svg",
+      companyId,
+      company: derivedCompanyName,
+      companyLogo:
+        typeof companyLogo === "string" && companyLogo.trim()
+          ? companyLogo.trim()
+          : "https://upload.wikimedia.org/wikipedia/commons/b/ba/Stripe_Logo%2C_revised_2016.svg",
       department: department?.trim() || "Engineering",
       employmentType: employmentType || "FULL_TIME",
       workMode: workMode || "HYBRID",

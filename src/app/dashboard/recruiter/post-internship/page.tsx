@@ -25,6 +25,7 @@ import { RoleGuard } from "@/components/dashboard/RoleGuard";
 import { useData } from "@/context/DataContext";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
+import { getClientAuthHeaders } from "@/lib/auth-client";
 import {
   getAllUniqueDegrees,
   getBranchesForDegrees,
@@ -38,6 +39,7 @@ export default function PostInternshipPage() {
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // ==========================================
   // Step 1: Basic Information State
@@ -330,7 +332,8 @@ export default function PostInternshipPage() {
   // ==========================================
   // Publish Submission
   // ==========================================
-  const handlePublish = () => {
+  const handlePublish = async () => {
+    if (isSubmitting) return;
     if (!validateStep1() || !validateStep2() || !validateStep3()) {
       toastError("Please verify all steps. Incomplete data cannot be submitted.");
       return;
@@ -351,7 +354,7 @@ export default function PostInternshipPage() {
         ? selectedBranches.join(", ")
         : "All Eligible Majors";
 
-    addRecruiterInternship({
+    const payload = {
       title: title.trim(),
       department,
       location: location.trim(),
@@ -371,17 +374,41 @@ export default function PostInternshipPage() {
       minCgpa: minCgpa.trim() || "None",
       gradYearRequirements: gradYears,
       experienceRequirements: experienceRequirements.trim(),
-    });
+      companyName: recruiterCompany?.name,
+    };
 
-    success("Internship role published successfully!");
-    router.push("/dashboard/recruiter/internships");
+    setIsSubmitting(true);
+    try {
+      const res = await fetch("/api/recruiter/internships", {
+        method: "POST",
+        headers: getClientAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        toastError(
+          data?.error || `Failed to publish internship (HTTP ${res.status}).`
+        );
+        return;
+      }
+
+      addRecruiterInternship(payload);
+      router.push("/dashboard/recruiter/internships");
+    } catch (err: any) {
+      toastError(
+        err?.message || "Network error while publishing internship. Please retry."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <RoleGuard allowedRole="recruiter">
       <div className="space-y-6 max-w-4xl mx-auto">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold text-blue-600 dark:text-blue-400 mb-1">
               <Briefcase className="w-3.5 h-3.5" />
@@ -1044,6 +1071,8 @@ export default function PostInternshipPage() {
                 <Button
                   type="button"
                   variant="gradient"
+                  isLoading={isSubmitting}
+                  disabled={isSubmitting}
                   onClick={handlePublish}
                   rightIcon={<CheckCircle2 className="w-4 h-4" />}
                 >

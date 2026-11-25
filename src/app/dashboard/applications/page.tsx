@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
+import { CompanyLogo } from "@/components/shared/CompanyLogo";
 import { RecruitmentApplication, RecruitmentStage } from "@/types";
 
 interface EnrichedApplication extends RecruitmentApplication {
@@ -211,21 +212,16 @@ export default function StudentApplicationsPage() {
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/60">
                     <div className="flex items-start gap-3 min-w-0">
                       <div className="w-11 h-11 rounded-xl bg-muted border border-border p-1 overflow-hidden shrink-0 flex items-center justify-center">
-                        {app.companyLogo ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={app.companyLogo}
-                            alt={app.company}
-                            className="w-full h-full object-contain"
-                          />
-                        ) : (
-                          <Building2 className="w-6 h-6 text-muted-foreground" />
-                        )}
+                        <CompanyLogo
+                          src={app.companyLogo}
+                          company={app.company}
+                          iconClassName="w-6 h-6 text-muted-foreground"
+                        />
                       </div>
 
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-sm sm:text-base text-foreground leading-snug truncate">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-bold text-sm sm:text-base text-foreground leading-snug line-clamp-2">
                             {app.driveTitle}
                           </h3>
                           <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-muted text-muted-foreground font-semibold shrink-0">
@@ -243,7 +239,7 @@ export default function StudentApplicationsPage() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 self-start sm:self-auto">
+                    <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
                       {getStatusBadge(app.status)}
                     </div>
                   </div>
@@ -251,14 +247,14 @@ export default function StudentApplicationsPage() {
                   {/* Visual Stage Progression Bar */}
                   {stages.length > 0 && (
                     <div className="space-y-2 py-1">
-                      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                      <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-muted-foreground">
                         <span>Recruitment Progress</span>
                         <span className="font-semibold text-foreground">
                           Current Stage: <strong className="text-blue-600 dark:text-blue-400">{app.currentStageName}</strong>
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                         {stages.map((stage, sIdx) => {
                           const isPast =
                             currentStageIndex > sIdx ||
@@ -315,7 +311,7 @@ export default function StudentApplicationsPage() {
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2 self-end sm:self-auto">
+                    <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto justify-end">
                       {app.status === "SHORTLISTED" || app.status === "ASSESSMENT_CLEARED" || app.currentStageName?.toLowerCase().includes("assessment") ? (
                         <Link href="/dashboard/assessments">
                           <Button
@@ -366,8 +362,8 @@ export default function StudentApplicationsPage() {
           }
         >
           {selectedAppForTimeline && (
-            <div className="space-y-4 text-xs sm:text-sm max-h-[70vh] overflow-y-auto pr-1">
-              <div className="p-3 rounded-2xl bg-muted/50 border border-border flex items-center justify-between text-xs">
+            <div className="space-y-4 text-xs sm:text-sm pr-1">
+              <div className="p-3 rounded-2xl bg-muted/50 border border-border flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div>
                   <span className="text-muted-foreground">Current Stage:</span>{" "}
                   <strong className="text-foreground">{selectedAppForTimeline.currentStageName}</strong>

@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { scheduleDiskPersist } from "@/lib/disk-persist";
 import { Conversation, Message } from "@/types";
 import { initialMockConversations } from "@/data/mock-messages";
 import { initialMockRecruiterConversations } from "@/data/mock-recruiter-data";
@@ -180,19 +181,10 @@ function getStore(): MessagingStoreState {
 }
 
 function saveStoreToDisk(state: MessagingStoreState) {
-  try {
-    const dir = path.dirname(MESSAGES_DB_FILE);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    const data = {
-      conversations: Array.from(state.conversations.values()),
-      lastUpdated: new Date().toISOString(),
-    };
-    fs.writeFileSync(MESSAGES_DB_FILE, JSON.stringify(data, null, 2), "utf-8");
-  } catch (err) {
-    console.error("[MessagingStore] Failed to write disk state:", err);
-  }
+  scheduleDiskPersist("messaging", MESSAGES_DB_FILE, () => ({
+    conversations: Array.from(state.conversations.values()),
+    lastUpdated: new Date().toISOString(),
+  }));
 }
 
 /**

@@ -15,11 +15,20 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: auth.error || "Unauthorized" }, { status: auth.status || 401 });
     }
 
+    const companyId =
+      auth.recruiter.company_id || (auth.recruiter.id === "recruiter_01" ? "comp_stripe" : undefined);
+    if (!companyId) {
+      return NextResponse.json(
+        { error: "Forbidden: Recruiter account is not bound to a company." },
+        { status: 403 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const driveId = searchParams.get("driveId") || "all";
     const status = searchParams.get("status") || "all";
 
-    const interviews = getInterviews(driveId, status);
+    const interviews = getInterviews(driveId, status, companyId);
     return NextResponse.json({ success: true, interviews });
   } catch (err) {
     console.error("[GET /api/recruiter/interviews] Error:", err);

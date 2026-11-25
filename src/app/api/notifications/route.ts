@@ -6,7 +6,8 @@ export async function GET(req: NextRequest) {
   const role = searchParams.get("role") || "student";
   const userId = searchParams.get("userId") || "student_01";
 
-  if (role === "admin") {
+  const normRole = role.toLowerCase();
+  if (normRole === "admin" || normRole === "platform_admin" || normRole === "super_admin") {
     const notifications = ServerStore.getAdminNotifications();
     return NextResponse.json({ success: true, notifications });
   }
@@ -19,7 +20,8 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const { notificationId, role, userId } = body;
 
-  if (role === "admin" && notificationId) {
+  const normRole = typeof role === "string" ? role.toLowerCase() : "";
+  if ((normRole === "admin" || normRole === "platform_admin" || normRole === "super_admin") && notificationId) {
     ServerStore.markAdminNotificationAsRead(notificationId);
     return NextResponse.json({ success: true });
   }

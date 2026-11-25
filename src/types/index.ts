@@ -344,6 +344,102 @@ export interface SkillEvidence {
   detectedAt: string;
 }
 
+export type SkillCategory =
+  | "Technical"
+  | "Leadership"
+  | "Soft Skills";
+
+export type SkillSubcategory =
+  | "Languages"
+  | "Frontend"
+  | "Backend"
+  | "Database"
+  | "Cloud & DevOps"
+  | "AI & Data"
+  | "Tools & Systems"
+  | "Leadership"
+  | "Soft Skills"
+  | "Domain Knowledge";
+
+export type SkillVerificationTier =
+  | "verified"        // Proctored assessment passed OR verified digital certificate credential
+  | "evidence-backed" // Supported by GitHub code bytes, projects, or parsed resume context
+  | "self-reported";  // Manually added by student, not yet linked to external proof
+
+export interface SkillEvidenceItem {
+  id: string;
+  sourceType: "github" | "project" | "certificate" | "resume" | "assessment" | "experience" | "manual";
+  sourceTitle: string;
+  sourceUrl?: string;
+  excerpt?: string;
+  metric?: string;
+  timestamp?: string;
+  verified?: boolean;
+}
+
+export interface SkillIntelligenceItem {
+  id: string;
+  name: string;
+  category: SkillCategory;
+  subcategory: SkillSubcategory;
+  proficiency: number;        // 0 to 100
+  trendPercentage: number;    // e.g. +5, +8, +12
+  verificationTier: SkillVerificationTier;
+  confidenceScore: number;    // 50 to 98
+  tasksCount: number;         // e.g. 2 ("2 tasks assigned" in UI reference)
+  evidenceCount: number;
+  evidenceList: SkillEvidenceItem[];
+  primarySource: string;
+  lastUpdated: string;
+  isManual?: boolean;
+}
+
+export interface SkillIntelligenceOverview {
+  overallProgress: number;     // e.g. 82 (82% Average skill level)
+  monthlyImprovement: number;  // e.g. 7 (+7% Skills improvement)
+  certificationsCount: number; // e.g. 5 (5 Completed this year)
+  totalSkills: number;
+  verifiedSkillsCount: number;
+  evidenceBackedCount: number;
+  selfReportedCount: number;
+  skillsFromProjectsCount?: number;
+  skillsFromCertificatesCount?: number;
+  lastAnalyzedAt: string;
+}
+
+export interface SkillSourcesStatus {
+  github: {
+    connected: boolean;
+    username?: string;
+    repositoriesCount: number;
+    lastSyncAt?: string;
+  };
+  resume: {
+    uploaded: boolean;
+    fileName?: string;
+    skillsExtractedCount: number;
+    uploadedAt?: string;
+  };
+  certificates: {
+    totalCount: number;
+    verifiedCount: number;
+  };
+  assessments: {
+    completedCount: number;
+    latestScore?: number;
+  };
+  projects: {
+    count: number;
+  };
+}
+
+export interface SkillIntelligencePayload {
+  overview: SkillIntelligenceOverview;
+  skills: SkillIntelligenceItem[];
+  categories: Array<{ id: SkillCategory | "All"; label: string; count: number }>;
+  sourcesStatus?: SkillSourcesStatus;
+}
+
 export interface CareerDNAScoreDimensions {
   technicalDepth: number; // 0 - 100
   technicalBreadth: number; // 0 - 100
@@ -1223,6 +1319,11 @@ export interface RecruiterInternship {
   minCgpa: string;
   gradYearRequirements: number[];
   experienceRequirements?: string;
+  companyId?: string;
+  companyName?: string;
+  createdBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface RecruiterApplicant {
@@ -2128,7 +2229,7 @@ export interface RecruiterAuditLogEntry {
   actorName: string;
   actorRole: string;
   action: string;
-  targetType: 'DRIVE' | 'APPLICATION' | 'STAGE' | 'ASSESSMENT' | 'INTERVIEW' | 'EVALUATION' | 'RESULT';
+  targetType: 'DRIVE' | 'APPLICATION' | 'STAGE' | 'ASSESSMENT' | 'INTERVIEW' | 'EVALUATION' | 'RESULT' | 'INTERNSHIP';
   targetId: string;
   targetName?: string;
   previousState?: string;

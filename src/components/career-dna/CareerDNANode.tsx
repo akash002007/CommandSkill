@@ -14,7 +14,7 @@ interface CareerDNANodeProps {
   reducedMotion?: boolean;
 }
 
-export function CareerDNANode({
+export const CareerDNANode = React.memo(function CareerDNANode({
   node,
   isHovered,
   isActive,
@@ -114,4 +114,4 @@ export function CareerDNANode({
       )}
     </div>
   );
-}
+});

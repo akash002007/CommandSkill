@@ -41,13 +41,13 @@ export function MetricCard({
   const content = (
     <Card
       className={cn(
-        "p-5 rounded-2xl bg-card border border-border/80 hover:border-blue-500/40 transition-all flex flex-col justify-between shadow-xs group",
+        "p-3.5 sm:p-5 rounded-2xl bg-card border border-border/80 hover:border-blue-500/40 transition-all flex flex-col justify-between shadow-xs group min-w-0",
         href && "cursor-pointer hover:shadow-md",
         className
       )}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider line-clamp-1">
+      <div className="flex items-start justify-between gap-2 min-w-0">
+        <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider leading-tight line-clamp-2 min-w-0 break-words">
           {label}
         </span>
         {icon && (
@@ -100,7 +100,7 @@ export function MetricCard({
 
   if (href) {
     return (
-      <Link href={href} className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-2xl">
+      <Link href={href} className="block min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-2xl">
         {content}
       </Link>
     );

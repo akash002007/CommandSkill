@@ -32,7 +32,7 @@ if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger, Flip);
 }
 
-export function GSAPBentoShowcase() {
+export const GSAPBentoShowcase = React.memo(function GSAPBentoShowcase() {
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
   const bgParallaxRef = useRef<HTMLDivElement>(null);
@@ -171,8 +171,8 @@ export function GSAPBentoShowcase() {
           anticipatePin: 1,
           onUpdate: (self) => {
             const raw = self.progress * (scenes.length - 1);
-            const idx = Math.round(raw);
-            setActiveScene(Math.max(0, Math.min(scenes.length - 1, idx)));
+            const nextIdx = Math.max(0, Math.min(scenes.length - 1, Math.round(raw)));
+            setActiveScene((prev) => (prev !== nextIdx ? nextIdx : prev));
           },
         },
       });
@@ -469,11 +469,12 @@ export function GSAPBentoShowcase() {
         {/* Dynamic Ambient Background Parallax Layer */}
         <div
           ref={bgParallaxRef}
-          className="absolute inset-0 pointer-events-none -z-10 will-change-transform"
+          aria-hidden="true"
+          className="absolute inset-0 overflow-hidden pointer-events-none -z-10 will-change-transform"
         >
-          <div className="absolute top-1/4 left-1/4 w-[600px] h-[600px] bg-blue-600/[0.06] dark:bg-blue-500/8 blur-[140px] rounded-full" />
-          <div className="absolute top-1/3 right-1/3 w-[400px] h-[400px] bg-cyan-400/[0.04] dark:bg-cyan-400/[0.04] blur-[120px] rounded-full" />
-          <div className="absolute bottom-1/4 right-1/4 w-[500px] h-[500px] bg-indigo-500/[0.035] dark:bg-blue-500/8 blur-[140px] rounded-full" />
+          <div className="absolute top-1/4 left-1/4 w-full max-w-[600px] h-[600px] bg-blue-600/[0.06] dark:bg-blue-500/8 blur-[140px] rounded-full" />
+          <div className="absolute top-1/3 right-1/3 w-full max-w-[400px] h-[400px] bg-cyan-400/[0.04] dark:bg-cyan-400/[0.04] blur-[120px] rounded-full" />
+          <div className="absolute bottom-1/4 right-1/4 w-full max-w-[500px] h-[500px] bg-indigo-500/[0.035] dark:bg-blue-500/8 blur-[140px] rounded-full" />
           <div className="absolute inset-0 bg-[radial-gradient(#2563eb_1px,transparent_1px)] [background-size:24px_24px] opacity-[0.035] dark:opacity-5" />
         </div>
 
@@ -482,7 +483,7 @@ export function GSAPBentoShowcase() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
 
             {/* Left Narrative Column (7 cols) */}
-            <div className="lg:col-span-7 relative min-h-[420px] flex items-center">
+            <div className="lg:col-span-7 relative min-h-[380px] sm:min-h-[420px] flex items-center min-w-0">
               {scenes.map((scene, idx) => (
                 <div
                   key={scene.id}
@@ -490,12 +491,12 @@ export function GSAPBentoShowcase() {
                     stepTextRefs.current[idx] = el;
                   }}
                   className={cn(
-                    "w-full space-y-5 text-left will-change-transform flex flex-col justify-center",
+                    "w-full space-y-5 text-left will-change-transform flex flex-col justify-center min-w-0",
                     idx === 0 ? "relative opacity-100" : "absolute inset-0 opacity-0 pointer-events-none"
                   )}
                 >
                   {/* Step Tag & Badge */}
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2.5 min-w-0">
                     <span className="font-mono text-xs font-bold text-blue-600 dark:text-blue-400 px-2.5 py-0.5 rounded-md bg-blue-500/10 border border-blue-500/20 shadow-2xs">
                       {scene.tag}
                     </span>
@@ -555,7 +556,7 @@ export function GSAPBentoShowcase() {
             </div>
 
             {/* Right Transforming Bento Stage (5 cols) */}
-            <div className="lg:col-span-5 relative min-h-[460px] flex items-center justify-center">
+            <div className="lg:col-span-5 relative min-h-[380px] sm:min-h-[460px] flex items-center justify-center min-w-0">
 
               {/* Bento Card 1: Student Identity & Verification Core */}
               <div
@@ -693,7 +694,7 @@ export function GSAPBentoShowcase() {
         </div>
 
         {/* Right Floating Interactive Progress & Navigation Bar */}
-        <div className="absolute right-4 sm:right-8 top-1/2 -translate-y-1/2 z-40 flex flex-col items-center gap-2.5 bg-card/90 dark:bg-card/75 backdrop-blur-md p-2 rounded-2xl border border-border/80 shadow-xl">
+        <div className="hidden sm:flex absolute right-4 sm:right-8 top-1/2 -translate-y-1/2 z-40 flex-col items-center gap-2.5 bg-card/90 dark:bg-card/75 backdrop-blur-md p-2 rounded-2xl border border-border/80 shadow-xl">
           {/* Previous Scene Button */}
           <button
             onClick={() => scrollToScene(Math.max(0, activeScene - 1))}
@@ -743,7 +744,7 @@ export function GSAPBentoShowcase() {
       </section>
     </div>
   );
-}
+});
 
 // Re-export for any backward references
 export const GSAPSwipeSlider = GSAPBentoShowcase;

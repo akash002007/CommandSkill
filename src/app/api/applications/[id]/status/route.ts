@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseServerClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { requireRole, authorizeResourceAccess } from "@/lib/authorization";
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -24,6 +24,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const validStatuses = ["SUBMITTED", "UNDER_REVIEW", "SHORTLISTED", "INTERVIEW", "ACCEPTED", "REJECTED"];
     if (!status || !validStatuses.includes(status)) {
       return NextResponse.json({ error: "Invalid status" }, { status: 400 });
+    }
+
+    if (!isSupabaseConfigured()) {
+      return NextResponse.json({
+        data: { id: applicationId, status, persisted: false },
+      });
     }
 
     const supabase = await createSupabaseServerClient();

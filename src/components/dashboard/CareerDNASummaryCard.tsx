@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   Dna,
   TrendingUp,
@@ -10,22 +9,20 @@ import {
   RefreshCw,
   FolderGit2,
   AlertCircle,
-  Github,
-  CheckCircle2,
-  ArrowUpRight,
-  Code2,
-  ExternalLink,
-  ShieldCheck,
+  Lock,
+  Info,
+  Layers,
+  FileCheck2,
+  Link2,
 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { CompactDNAHelix } from "@/components/career-dna/CompactDNAHelix";
+import { getCareerDNAScoreRating } from "@/components/career-dna/career-dna-dimensions";
 import { useAuth } from "@/context/AuthContext";
-import { CareerDNABanner } from "@/components/career-dna/CareerDNABanner";
-import { CareerDNAInteractiveGraph } from "@/components/career-dna/CareerDNAInteractiveGraph";
-import { buildCareerDNANodes } from "@/components/career-dna/CareerDNAData";
-
 import { isStudentVerified } from "@/lib/student-access-policy";
+import { getClientAuthHeaders } from "@/lib/auth-client";
+import { cn } from "@/lib/utils";
 
 interface CareerDNASummaryData {
   connected: boolean;
@@ -34,22 +31,9 @@ interface CareerDNASummaryData {
   scoreLabel?: string;
   analysisConfidence?: number;
   trend?: string | null;
+  dimensionsCount?: number;
+  evidenceCount?: number;
   projectsAnalyzed?: number;
-  primaryStrength?: string;
-  topSkills?: string[];
-  assessment?: string;
-  evidence?: Array<{
-    projectName: string;
-    skills: string[];
-    description: string;
-    repositoryUrl: string;
-  }>;
-  recommendations?: Array<{
-    id: string;
-    title: string;
-    description: string;
-    priority: "high" | "medium" | "low";
-  }>;
   isStale?: boolean;
   lastAnalyzedAt?: string;
   message?: string;
@@ -60,13 +44,12 @@ interface CareerDNASummaryCardProps {
 }
 
 export function CareerDNASummaryCard({ userId }: CareerDNASummaryCardProps) {
-  const router = useRouter();
   const { user } = useAuth();
   const [data, setData] = useState<CareerDNASummaryData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [activeTab, setActiveTab] = useState<"scorecard" | "graph">("scorecard");
+  const [showInfo, setShowInfo] = useState(false);
 
   const fetchSummary = useCallback(async () => {
     if (!userId) {
@@ -79,7 +62,12 @@ export function CareerDNASummaryCard({ userId }: CareerDNASummaryCardProps) {
     setIsLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/career-dna/summary?userId=${encodeURIComponent(userId)}`);
+      const res = await fetch(
+        `/api/career-dna/summary?userId=${encodeURIComponent(userId)}`,
+        {
+          headers: getClientAuthHeaders(),
+        }
+      );
       if (res.ok) {
         const json: CareerDNASummaryData = await res.json();
         setData(json);
@@ -104,14 +92,14 @@ export function CareerDNASummaryCard({ userId }: CareerDNASummaryCardProps) {
     try {
       const res = await fetch("/api/integrations/github/sync", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getClientAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ userId }),
       });
       if (res.ok) {
         setTimeout(() => {
           fetchSummary();
           setIsRefreshing(false);
-        }, 2000);
+        }, 1800);
       } else {
         setIsRefreshing(false);
       }
@@ -120,47 +108,92 @@ export function CareerDNASummaryCard({ userId }: CareerDNASummaryCardProps) {
     }
   };
 
-  // If student is not verified, render the authoritative locked/blurred CareerDNABanner (Section 1, 2, 10, 14, 15)
-  // Evaluated after all hooks to strictly adhere to React Rules of Hooks
+  // 0. Verification Lock State (compact layout preserving verification policy)
   if (!isStudentVerified(user)) {
-    return <CareerDNABanner user={user} summaryData={data} score={data?.score ?? (isLoading ? null : undefined)} />;
-  }
-
-  // 1. LOADING STATE
-  if (isLoading) {
     return (
-      <Card className="p-6 border-border/80 bg-card space-y-4 animate-pulse">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-muted" />
-            <div className="space-y-2">
-              <div className="w-32 h-4 bg-muted rounded-md" />
-              <div className="w-48 h-3 bg-muted/60 rounded-md" />
+      <Card
+        data-testid="career-dna-summary-card"
+        className="p-5 sm:p-6 rounded-2xl border border-border/80 dark:border-white/[0.08] bg-card dark:bg-[#0f1420] shadow-xs dark:shadow-none min-w-0"
+      >
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center min-w-0">
+          <div className="lg:col-span-5 space-y-2.5 min-w-0">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-500 shrink-0">
+                <Dna className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base sm:text-lg font-bold text-foreground tracking-tight">
+                    Career DNA
+                  </h2>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25">
+                    <Lock className="w-2.5 h-2.5" /> Verification Required
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Verify your student status to compute your evidence-backed Career DNA score.
+                </p>
+              </div>
             </div>
           </div>
-          <div className="w-24 h-6 bg-muted rounded-full" />
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t border-border/40">
-          <div className="w-24 h-24 rounded-full bg-muted mx-auto" />
-          <div className="space-y-2">
-            <div className="w-full h-4 bg-muted rounded-md" />
-            <div className="w-full h-12 bg-muted/60 rounded-md" />
+
+          <div className="lg:col-span-4 opacity-40">
+            <CompactDNAHelix className="h-16 sm:h-20" />
           </div>
-          <div className="space-y-2">
-            <div className="w-full h-4 bg-muted rounded-md" />
-            <div className="w-full h-12 bg-muted/60 rounded-md" />
+
+          <div className="lg:col-span-3 flex lg:justify-end">
+            <Link
+              href="/dashboard/documents"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors whitespace-nowrap w-full sm:w-auto"
+            >
+              Complete Verification
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
         </div>
       </Card>
     );
   }
 
-  // 1b. ERROR STATE
+  // 1. Loading State
+  if (isLoading) {
+    return (
+      <Card
+        data-testid="career-dna-summary-card"
+        className="p-5 sm:p-6 rounded-2xl border border-border/80 dark:border-white/[0.08] bg-card dark:bg-[#0f1420] animate-pulse"
+      >
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+          <div className="lg:col-span-5 space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-muted" />
+              <div className="space-y-1.5">
+                <div className="w-28 h-4 rounded bg-muted" />
+                <div className="w-52 h-3 rounded bg-muted/60" />
+              </div>
+            </div>
+            <div className="w-36 h-7 rounded bg-muted" />
+            <div className="w-full max-w-xs h-2 rounded-full bg-muted" />
+          </div>
+          <div className="lg:col-span-4 h-20 rounded-xl bg-muted/40" />
+          <div className="lg:col-span-3 space-y-2 lg:flex lg:flex-col lg:items-end">
+            <div className="w-36 h-3 rounded bg-muted" />
+            <div className="w-40 h-3 rounded bg-muted/70" />
+            <div className="w-40 h-9 rounded-xl bg-muted mt-2" />
+          </div>
+        </div>
+      </Card>
+    );
+  }
+
+  // 2. Error State
   if (error) {
     return (
-      <Card className="p-6 border-rose-500/20 bg-rose-50/50 dark:bg-rose-950/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <Card
+        data-testid="career-dna-summary-card"
+        className="p-5 rounded-2xl border border-rose-500/25 bg-rose-50/40 dark:bg-rose-950/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+      >
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center shrink-0">
             <AlertCircle className="w-5 h-5" />
           </div>
           <div>
@@ -171,7 +204,7 @@ export function CareerDNASummaryCard({ userId }: CareerDNASummaryCardProps) {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => fetchSummary()}
+          onClick={fetchSummary}
           className="text-xs font-semibold shrink-0"
         >
           <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
@@ -181,272 +214,268 @@ export function CareerDNASummaryCard({ userId }: CareerDNASummaryCardProps) {
     );
   }
 
-  // 2. EMPTY STATE: GITHUB NOT CONNECTED
-  if (!data || !data.connected) {
-    return <CareerDNABanner user={user} summaryData={data} score={data?.score ?? null} />;
-  }
-
-  // 3. CONNECTED BUT DATA PENDING / ZERO DATA
-  if (!data.exists) {
+  // 3. Not Connected / Not Yet Computed State
+  if (!data || (!data.connected && !data.exists)) {
     return (
-      <CareerDNABanner
-        user={user}
-        summaryData={data}
-        score={data?.score ?? null}
-        isPendingAnalysis
-        onAnalyze={handleReanalyze}
-        isAnalyzing={isRefreshing}
-      />
-    );
-  }
-
-  // 4. FULL CONNECTED SUMMARY VIEW
-  const {
-    score = 0,
-    scoreLabel = "Good",
-    analysisConfidence = 85,
-    trend,
-    projectsAnalyzed = 0,
-    primaryStrength = "Software Engineering",
-    topSkills = [],
-    assessment = "",
-    evidence = [],
-    recommendations = [],
-    isStale = false,
-    lastAnalyzedAt,
-  } = data;
-
-  const timeAgoStr = lastAnalyzedAt
-    ? `Last analyzed ${new Date(lastAnalyzedAt).toLocaleTimeString("en-US", {
-        hour: "2-digit",
-        minute: "2-digit",
-      })}`
-    : "Recently analyzed";
-
-  const identityNodes = React.useMemo(
-    () => buildCareerDNANodes({ user, summaryData: data }),
-    [user, data]
-  );
-
-  return (
-    <Card hoverEffect className="p-6 border-blue-500/20 bg-gradient-to-br from-card via-card to-blue-500/[0.04] dark:to-blue-950/15 space-y-6 shadow-xs">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/40">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-500 shrink-0">
-            <Dna className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-lg font-bold text-foreground tracking-tight">Career DNA</h2>
-              <Badge variant="blue" size="sm" className="font-semibold text-[10px]">
-                <Dna className="w-3 h-3 mr-1" /> Verified Identity Engine
-              </Badge>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Evidence-based analysis of your projects, skills, and engineering capabilities.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 shrink-0 self-start sm:self-auto">
-          {/* View Toggle */}
-          <div className="flex items-center p-1 rounded-xl bg-muted/60 border border-border/50 text-xs">
-            <button
-              type="button"
-              onClick={() => setActiveTab("scorecard")}
-              className={`px-2.5 py-1 rounded-lg font-semibold transition-all ${
-                activeTab === "scorecard"
-                  ? "bg-card text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Scorecard
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("graph")}
-              className={`px-2.5 py-1 rounded-lg font-semibold transition-all flex items-center gap-1 ${
-                activeTab === "graph"
-                  ? "bg-card text-foreground shadow-xs text-blue-600 dark:text-sky-400"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Dna className="w-3 h-3" /> Identity Graph
-            </button>
-          </div>
-
-          <Link
-            href="/dashboard/career-dna"
-            className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
-          >
-            View Full <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
-      </div>
-
-      {/* STALE DATA BANNER */}
-      {isStale && (
-        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-between gap-4 text-xs text-amber-700 dark:text-amber-300">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
-            <span>GitHub data updated — Career DNA needs a refresh.</span>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleReanalyze}
-            disabled={isRefreshing}
-            className="text-[11px] h-7 border-blue-500/30 text-amber-600 dark:text-amber-300 hover:bg-amber-500/10 shrink-0"
-          >
-            <RefreshCw className={`w-3 h-3 mr-1 ${isRefreshing ? "animate-spin" : ""}`} />
-            {isRefreshing ? "Re-analyzing..." : "Re-analyze Career DNA"}
-          </Button>
-        </div>
-      )}
-
-      {/* Dynamic View: Scorecard vs Living Identity Graph */}
-      {activeTab === "graph" ? (
-        <div className="space-y-3">
-          <CareerDNAInteractiveGraph nodes={identityNodes} score={data?.score ?? null} />
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: Score Meter */}
-        <div className="lg:col-span-4 flex flex-col justify-between p-5 rounded-2xl bg-muted/30 border border-border/50 space-y-4">
-          <div className="space-y-3 text-center sm:text-left">
-            <span className="text-[10px] font-bold text-blue-500 uppercase tracking-widest">
-              Career Score
-            </span>
-
-            <div className="flex items-center justify-center sm:justify-start gap-4">
-              <div className="relative w-20 h-20 rounded-full bg-blue-500/10 border-4 border-blue-500 flex flex-col items-center justify-center text-center shrink-0 shadow-md shadow-blue-500/10">
-                <span className="text-2xl font-extrabold text-foreground">{score}</span>
-                <span className="text-[9px] font-bold text-blue-500 uppercase">/ 100</span>
+      <Card
+        data-testid="career-dna-summary-card"
+        className="p-5 sm:p-6 rounded-2xl border border-border/80 dark:border-white/[0.08] bg-card dark:bg-[#0f1420] shadow-xs dark:shadow-none min-w-0 relative"
+      >
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center min-w-0">
+          <div className="lg:col-span-5 space-y-2 min-w-0">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-500 shrink-0">
+                <Dna className="w-5 h-5" />
               </div>
-
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <Badge variant="emerald" size="sm" className="font-bold text-xs">
-                    {scoreLabel}
-                  </Badge>
-                  {trend && (
-                    <span className="text-[11px] font-semibold text-emerald-500 flex items-center gap-0.5">
-                      <TrendingUp className="w-3 h-3" /> {trend}
-                    </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 relative">
+                  <h2 className="text-base sm:text-lg font-bold text-foreground tracking-tight">
+                    Career DNA
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setShowInfo((prev) => !prev)}
+                    onBlur={() => setShowInfo(false)}
+                    aria-label="How Career DNA is calculated"
+                    className="text-muted-foreground/75 hover:text-foreground transition-colors p-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer"
+                  >
+                    <Info className="w-3.5 h-3.5" />
+                  </button>
+                  {showInfo && (
+                    <div
+                      role="tooltip"
+                      className="absolute left-0 top-full mt-1.5 z-30 w-64 p-2.5 rounded-xl bg-popover border border-border shadow-xl text-[11px] text-muted-foreground leading-relaxed"
+                    >
+                      Computed from your verified GitHub repositories, technical assessments, certifications, and academic evidence.
+                    </div>
                   )}
                 </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Confidence rating: <span className="font-bold text-foreground">{analysisConfidence}%</span>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Connect GitHub or coding profiles to generate your verified talent signature.
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Quick Metrics */}
-          <div className="grid grid-cols-2 gap-2 pt-3 border-t border-border/40 text-xs">
-            <div className="p-2 rounded-xl bg-card border border-border/40">
-              <span className="text-[10px] text-muted-foreground block">Projects Analyzed</span>
-              <span className="font-bold text-foreground text-sm">{projectsAnalyzed}</span>
-            </div>
-            <div className="p-2 rounded-xl bg-card border border-border/40">
-              <span className="text-[10px] text-muted-foreground block">Primary Strength</span>
-              <span className="font-semibold text-foreground text-xs truncate block" title={primaryStrength}>
-                {primaryStrength}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Middle Column: AI Assessment & Evidence */}
-        <div className="lg:col-span-5 space-y-4">
-          {/* AI Assessment */}
-          <div className="space-y-1.5">
-            <h4 className="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Candidate Assessment
-            </h4>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              {assessment}
-            </p>
+          <div className="lg:col-span-4 opacity-55">
+            <CompactDNAHelix className="h-16 sm:h-20" />
           </div>
 
-          {/* Top Evidence Items */}
-          {evidence && evidence.length > 0 && (
-            <div className="space-y-2 pt-2 border-t border-border/40">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-foreground flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" /> Physical Evidence
-                </span>
-                <Link
-                  href="/dashboard/career-dna"
-                  className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-0.5"
-                >
-                  View all evidence &rarr;
-                </Link>
-              </div>
-
-              <div className="space-y-2">
-                {evidence.slice(0, 2).map((ev, idx) => (
-                  <div key={idx} className="p-2.5 rounded-xl bg-muted/40 border border-border/40 text-xs space-y-1">
-                    <div className="flex items-center justify-between font-semibold text-foreground">
-                      <span className="flex items-center gap-1.5 truncate">
-                        <FolderGit2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                        <span className="truncate">{ev.projectName}</span>
-                      </span>
-                      <div className="flex gap-1 shrink-0">
-                        {ev.skills.map((s) => (
-                          <span key={s} className="px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 text-[10px] font-semibold">
-                            {s}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground line-clamp-1">{ev.description}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Right Column: Next Best Actions */}
-        <div className="lg:col-span-3 space-y-3 flex flex-col justify-between">
-          <div className="space-y-2">
-            <h4 className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> Next Best Actions
-            </h4>
-
-            <div className="space-y-2">
-              {recommendations && recommendations.length > 0 ? (
-                recommendations.slice(0, 2).map((rec) => (
-                  <div key={rec.id} className="p-2.5 rounded-xl bg-card border border-border/60 text-xs space-y-1 hover:border-blue-500/30 transition-colors">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-foreground text-[11px]">{rec.title}</span>
-                      <Badge variant={rec.priority === "high" ? "rose" : "amber"} size="sm" className="text-[9px] uppercase px-1.5 py-0">
-                        {rec.priority}
-                      </Badge>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">{rec.description}</p>
-                  </div>
-                ))
-              ) : (
-                <p className="text-xs text-muted-foreground italic">No immediate gaps detected.</p>
-              )}
-            </div>
-          </div>
-
-          <div className="pt-2 text-[10px] text-muted-foreground flex items-center justify-between border-t border-border/40">
-            <span>{timeAgoStr}</span>
+          <div className="lg:col-span-3 flex flex-wrap lg:justify-end gap-2">
+            <Link
+              href="/dashboard/connected-accounts"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-border dark:border-white/[0.1] hover:bg-muted/60 text-foreground text-xs font-semibold transition-colors whitespace-nowrap"
+            >
+              <Link2 className="w-3.5 h-3.5" />
+              Connect GitHub
+            </Link>
             <Link
               href="/dashboard/career-dna"
-              className="text-blue-600 dark:text-blue-400 font-semibold hover:underline flex items-center gap-1"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors whitespace-nowrap"
             >
-              View Full Career DNA &rarr;
+              Explore Career DNA
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </div>
+      </Card>
+    );
+  }
+
+  // 4. Connected but Career DNA Analysis Pending
+  if (!data.exists) {
+    return (
+      <Card
+        data-testid="career-dna-summary-card"
+        className="p-5 sm:p-6 rounded-2xl border border-border/80 dark:border-white/[0.08] bg-card dark:bg-[#0f1420] shadow-xs dark:shadow-none min-w-0"
+      >
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center min-w-0">
+          <div className="lg:col-span-5 space-y-2 min-w-0">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-500 shrink-0">
+                <Dna className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-bold text-foreground tracking-tight">
+                  Career DNA
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Your accounts are synced. Run analysis to compute your verified Career DNA score.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-4 opacity-70">
+            <CompactDNAHelix className="h-16 sm:h-20" />
+          </div>
+
+          <div className="lg:col-span-3 flex flex-wrap lg:justify-end gap-2">
+            <button
+              type="button"
+              onClick={handleReanalyze}
+              disabled={isRefreshing}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <RefreshCw className={cn("w-3.5 h-3.5", isRefreshing && "animate-spin")} />
+              {isRefreshing ? "Analyzing..." : "Analyze Career DNA"}
+            </button>
+          </div>
+        </div>
+      </Card>
+    );
+  }
+
+  // 5. Full Compact Connected Summary Card (Matches Reference Screenshot)
+  const score = Math.max(0, Math.min(100, Math.round(data.score ?? 0)));
+  const rating = getCareerDNAScoreRating(score);
+  const statusText = data.scoreLabel || rating.label;
+  const dimensionsCount = data.dimensionsCount ?? 7;
+  const evidenceCount = data.evidenceCount ?? 0;
+  const projectsAnalyzed = data.projectsAnalyzed ?? 0;
+  const trend = data.trend;
+  const isStale = Boolean(data.isStale);
+
+  return (
+    <Card
+      data-testid="career-dna-summary-card"
+      className="p-5 sm:p-6 rounded-2xl border border-border/80 dark:border-white/[0.08] bg-card dark:bg-[#0f1420] shadow-xs dark:shadow-none min-w-0 relative"
+    >
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-center min-w-0">
+        {/* Left: Icon + Title + Score + Readiness + Progress Bar */}
+        <div className="lg:col-span-5 space-y-4 min-w-0">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-blue-500/12 border border-blue-500/20 flex items-center justify-center text-blue-500 shrink-0">
+              <Dna className="w-5 h-5" />
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 relative">
+                <h2 className="text-base sm:text-lg font-bold text-foreground tracking-tight">
+                  Career DNA
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowInfo((prev) => !prev)}
+                  onBlur={() => setShowInfo(false)}
+                  aria-label="How Career DNA is calculated"
+                  className="text-muted-foreground/75 hover:text-foreground transition-colors p-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer"
+                >
+                  <Info className="w-3.5 h-3.5" />
+                </button>
+                {showInfo && (
+                  <div
+                    role="tooltip"
+                    className="absolute left-0 top-full mt-1.5 z-30 w-64 p-2.5 rounded-xl bg-popover border border-border shadow-xl text-[11px] text-muted-foreground leading-relaxed"
+                  >
+                    Computed from your verified GitHub repositories, technical assessments, certifications, and academic evidence.
+                  </div>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5 leading-snug">
+                Your professional identity, powered by verified evidence.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="text-3xl font-bold tracking-tight text-foreground tabular-nums">
+                {score}%
+              </span>
+              <span
+                className={cn(
+                  "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border",
+                  rating.variant === "emerald"
+                    ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border-emerald-500/25"
+                    : rating.variant === "blue"
+                    ? "bg-blue-500/12 text-blue-600 dark:text-blue-400 border-blue-500/25"
+                    : "bg-amber-500/12 text-amber-600 dark:text-amber-400 border-amber-500/25"
+                )}
+              >
+                {statusText}
+              </span>
+            </div>
+
+            <div className="w-full max-w-[260px] h-2 rounded-full bg-muted dark:bg-white/[0.08] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-blue-600 transition-all duration-500"
+                style={{ width: `${score}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Middle: Compact Horizontal Electric-Blue DNA Helix */}
+        <div className="lg:col-span-4 flex items-center justify-center min-w-0 py-1">
+          <CompactDNAHelix className="h-20 sm:h-24" />
+        </div>
+
+        {/* Right: Real Compact Metrics + Explore Career DNA CTA */}
+        <div className="lg:col-span-3 flex flex-col sm:flex-row lg:flex-col sm:items-center lg:items-end justify-between gap-4 min-w-0">
+          <div className="space-y-2 text-xs min-w-0 w-full sm:w-auto">
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <Layers className="w-3.5 h-3.5 text-muted-foreground/80 shrink-0" />
+              <span>
+                <strong className="font-semibold text-foreground tabular-nums">
+                  {dimensionsCount}
+                </strong>{" "}
+                Dimensions
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <FileCheck2 className="w-3.5 h-3.5 text-muted-foreground/80 shrink-0" />
+              <span>
+                <strong className="font-semibold text-foreground tabular-nums">
+                  {evidenceCount}
+                </strong>{" "}
+                Verified Evidence
+              </span>
+            </div>
+
+            {trend ? (
+              <div className="flex items-center gap-2 text-emerald-500 font-medium">
+                <TrendingUp className="w-3.5 h-3.5 shrink-0" />
+                <span>{trend}</span>
+              </div>
+            ) : projectsAnalyzed > 0 ? (
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <FolderGit2 className="w-3.5 h-3.5 text-muted-foreground/80 shrink-0" />
+                <span>
+                  <strong className="font-semibold text-foreground tabular-nums">
+                    {projectsAnalyzed}
+                  </strong>{" "}
+                  Projects Analyzed
+                </span>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto lg:w-full lg:justify-end">
+            {isStale && (
+              <button
+                type="button"
+                onClick={handleReanalyze}
+                disabled={isRefreshing}
+                title="GitHub data updated — refresh Career DNA"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300 text-xs font-semibold hover:bg-amber-500/15 transition-colors cursor-pointer"
+              >
+                <RefreshCw className={cn("w-3.5 h-3.5", isRefreshing && "animate-spin")} />
+                <span>{isRefreshing ? "Syncing" : "Refresh"}</span>
+              </button>
+            )}
+
+            <Link
+              href="/dashboard/career-dna"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors whitespace-nowrap w-full sm:w-auto shadow-xs shadow-blue-600/20"
+            >
+              <span>Explore Career DNA</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </div>
       </div>
-      )}
     </Card>
   );
 }

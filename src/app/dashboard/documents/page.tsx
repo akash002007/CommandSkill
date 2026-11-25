@@ -324,16 +324,18 @@ export default function StudentDocumentsPage() {
     switch (status) {
       case "AUTO_VERIFIED":
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-            <Sparkles className="w-3 h-3" />
-            Verified automatically
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 whitespace-nowrap max-w-full">
+            <Sparkles className="w-3 h-3 shrink-0" />
+            <span className="truncate">Verified automatically</span>
           </span>
         );
       case "VERIFIED":
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30">
-            <CheckCircle2 className="w-3 h-3" />
-            {method === "AUTOMATED" ? "Verified automatically" : "Verified by CommandSkill Verification Officer"}
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30 max-w-full">
+            <CheckCircle2 className="w-3 h-3 shrink-0" />
+            <span className="truncate">
+              {method === "AUTOMATED" ? "Verified automatically" : "Verified by Officer"}
+            </span>
           </span>
         );
       case "VERIFICATION_FAILED":
@@ -539,7 +541,7 @@ export default function StudentDocumentsPage() {
 
       {/* Documents Grid */}
       {filteredDocs.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredDocs.map((doc) => {
             const typeConfig = DOCUMENT_TYPE_LABELS[doc.documentType] || DOCUMENT_TYPE_LABELS.OTHER;
             const Icon = typeConfig.icon;
@@ -550,7 +552,7 @@ export default function StudentDocumentsPage() {
             return (
               <Card
                 key={doc.id}
-                className={`p-4 rounded-xl transition-all border flex flex-col justify-between ${
+                className={`p-4 rounded-xl transition-all border flex flex-col justify-between min-w-0 overflow-hidden ${
                   isActionNeeded
                     ? "border-rose-300 dark:border-rose-900/50 bg-rose-50/20 dark:bg-rose-950/10"
                     : isFailed
@@ -560,24 +562,24 @@ export default function StudentDocumentsPage() {
                     : "border-border bg-card"
                 }`}
               >
-                <div className="space-y-3">
+                <div className="space-y-3 min-w-0">
                   {/* Card Header: Icon & Status */}
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <div className={`p-2 rounded-lg bg-muted ${typeConfig.color}`}>
+                  <div className="flex flex-wrap items-start justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <div className={`p-2 rounded-lg bg-muted shrink-0 ${typeConfig.color}`}>
                         <Icon className="w-5 h-5" />
                       </div>
-                      <div>
-                        <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">
+                      <div className="min-w-0">
+                        <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block truncate">
                           {typeConfig.label}
                         </span>
-                        <div className="text-xs text-muted-foreground">
+                        <div className="text-xs text-muted-foreground truncate">
                           {doc.fileSize} • {new Date(doc.uploadedAt).toLocaleDateString()}
                         </div>
                       </div>
                     </div>
 
-                    <div>{getStatusBadge(doc.verificationStatus, doc.verificationMethod)}</div>
+                    <div className="shrink-0 max-w-full">{getStatusBadge(doc.verificationStatus, doc.verificationMethod)}</div>
                   </div>
 
                   {/* File Name */}

@@ -230,16 +230,16 @@ export function UnifiedMessagesWorkspace({ forcedRole }: UnifiedMessagesWorkspac
   };
 
   return (
-    <div className="w-full h-[calc(100vh-4.25rem)] flex flex-col p-2 sm:p-4 md:p-6 overflow-hidden bg-background">
+    <div className="w-full h-[calc(100dvh-4.25rem-4.25rem-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-4.25rem)] flex flex-col p-2 sm:p-4 md:p-6 overflow-hidden bg-background">
       {/* Workspace Header Bar */}
-      <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-border/80">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-2xl bg-purple-600/10 dark:bg-purple-500/20 border border-purple-500/30 flex items-center justify-center shrink-0">
-            <MessageSquare className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+      <div className="flex items-center justify-between gap-2 pb-2.5 sm:pb-4 border-b border-border/80">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-purple-600/10 dark:bg-purple-500/20 border border-purple-500/30 flex items-center justify-center shrink-0">
+            <MessageSquare className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-purple-600 dark:text-purple-400" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-foreground">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-lg sm:text-2xl font-black tracking-tight text-foreground">
                 Messages
               </h1>
               {unreadCountTotal > 0 && (
@@ -258,7 +258,7 @@ export function UnifiedMessagesWorkspace({ forcedRole }: UnifiedMessagesWorkspac
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="hidden sm:flex items-center gap-2 shrink-0">
           <Badge
             variant={isAdmin ? "rose" : isRecruiter ? "gradient" : "lavender"}
             size="sm"
@@ -589,11 +589,11 @@ export function UnifiedMessagesWorkspace({ forcedRole }: UnifiedMessagesWorkspac
               {/* Message Composer Footer */}
               <form
                 onSubmit={handleSendMessage}
-                className="p-3 sm:p-4 border-t border-border bg-card flex items-center gap-2"
+                className="p-2.5 sm:p-4 border-t border-border bg-card flex items-center gap-1.5 sm:gap-2"
               >
                 <button
                   type="button"
-                  className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                  className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
                   title="Attach file (mocked)"
                   aria-label="Attach file"
                 >
@@ -605,7 +605,7 @@ export function UnifiedMessagesWorkspace({ forcedRole }: UnifiedMessagesWorkspac
                   value={messageInput}
                   onChange={(e) => setMessageInput(e.target.value)}
                   placeholder={`Reply to ${activeConversation.participant.name.split(" ")[0]}...`}
-                  className="flex-1 h-10 px-4 rounded-xl bg-muted/60 border border-border text-xs sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all"
+                  className="flex-1 min-w-0 h-10 px-3 sm:px-4 rounded-xl bg-muted/60 border border-border text-xs sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all"
                 />
 
                 <Button
@@ -613,10 +613,10 @@ export function UnifiedMessagesWorkspace({ forcedRole }: UnifiedMessagesWorkspac
                   variant="gradient"
                   size="sm"
                   disabled={!messageInput.trim()}
-                  className="h-10 px-4 shrink-0 font-semibold"
+                  className="h-10 px-3 sm:px-4 shrink-0 font-semibold"
                 >
-                  <Send className="w-4 h-4 mr-1.5" />
-                  <span>Send</span>
+                  <Send className="w-4 h-4 sm:mr-1.5" />
+                  <span className="hidden min-[360px]:inline">Send</span>
                 </Button>
               </form>
             </>

@@ -1,11 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuthenticatedRecruiter } from "@/lib/supabase/server";
+import { getAuthenticatedRecruiter, AuthenticatedUser } from "@/lib/supabase/server";
+import { authorizeResourceAccess } from "@/lib/authorization";
 import {
   getRecruitmentDriveById,
   saveRecruitmentDrive,
   deleteRecruitmentDrive,
   logRecruiterAction,
+  resolveDriveCompanyId,
 } from "@/lib/recruitment-store";
+
+function hasDriveAccess(recruiter: AuthenticatedUser, drive: any): boolean {
+  const companyId = recruiter.company_id || (recruiter.id === "recruiter_01" ? "comp_stripe" : undefined);
+  return authorizeResourceAccess(
+    { ...recruiter, company_id: companyId },
+    { companyId: resolveDriveCompanyId(drive) }
+  );
+}
 
 export async function GET(
   request: NextRequest,
@@ -21,6 +31,9 @@ export async function GET(
     const drive = getRecruitmentDriveById(id);
     if (!drive) {
       return NextResponse.json({ error: "Recruitment drive not found." }, { status: 404 });
+    }
+    if (!hasDriveAccess(auth.recruiter, drive)) {
+      return NextResponse.json({ error: "Forbidden: Unauthorized access to recruitment drive." }, { status: 403 });
     }
 
     return NextResponse.json({ success: true, drive });
@@ -45,12 +58,16 @@ export async function PATCH(
     if (!drive) {
       return NextResponse.json({ error: "Recruitment drive not found." }, { status: 404 });
     }
+    if (!hasDriveAccess(auth.recruiter, drive)) {
+      return NextResponse.json({ error: "Forbidden: Unauthorized access to modify recruitment drive." }, { status: 403 });
+    }
 
     const body = await request.json();
+    const { id: _id, companyId: _cid, createdBy: _cb, ...safeUpdates } = body || {};
     const previousStatus = drive.status;
 
     // Apply updates
-    Object.assign(drive, body);
+    Object.assign(drive, safeUpdates);
     drive.updatedAt = new Date().toISOString();
 
     saveRecruitmentDrive(drive);
@@ -91,6 +108,9 @@ export async function DELETE(
     const drive = getRecruitmentDriveById(id);
     if (!drive) {
       return NextResponse.json({ error: "Recruitment drive not found." }, { status: 404 });
+    }
+    if (!hasDriveAccess(auth.recruiter, drive)) {
+      return NextResponse.json({ error: "Forbidden: Unauthorized access to delete recruitment drive." }, { status: 403 });
     }
 
     deleteRecruitmentDrive(id);

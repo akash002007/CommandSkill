@@ -24,7 +24,18 @@ export interface AuthenticatedStudent extends AuthenticatedUser {
 }
 
 export interface AuthenticatedRecruiter extends AuthenticatedUser {
-  role: "RECRUITER";
+  role: "RECRUITER" | "COMPANY_ADMIN";
+}
+
+export function isSupabaseConfigured(): boolean {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  return Boolean(
+    url &&
+      key &&
+      !url.includes("placeholder-project") &&
+      !key.includes("placeholder")
+  );
 }
 
 /**
@@ -71,16 +82,38 @@ export async function createSupabaseServerClient(token?: string) {
   });
 }
 
+function extractCookieTokenFromRequest(request: NextRequest | Request, cookieStore: any): string | undefined {
+  let tokenCookie: string | undefined;
+  if (cookieStore) {
+    tokenCookie =
+      cookieStore.get("commandskill_access_token")?.value ||
+      cookieStore.get("sb-access-token")?.value;
+  }
+  if (!tokenCookie && (request as any)?.cookies?.get) {
+    tokenCookie =
+      (request as any).cookies.get("commandskill_access_token")?.value ||
+      (request as any).cookies.get("sb-access-token")?.value;
+  }
+  if (!tokenCookie && request.headers) {
+    const rawCookie = request.headers.get("cookie") || "";
+    const match = rawCookie.match(/(?:commandskill_access_token|sb-access-token)=([^;]+)/);
+    if (match) {
+      tokenCookie = decodeURIComponent(match[1].trim());
+    }
+  }
+  return tokenCookie;
+}
+
 /**
- * Unified authentication function that checks Supabase Auth or local JWT tokens,
- * validates against an array of allowed roles, and returns the authenticated user.
+ * Unified authentication function that verifies local JWT tokens in-memory first
+ * (sub-millisecond) and only hits remote Supabase Auth when configured & needed.
  */
 export async function getAuthenticatedUser(
   request: NextRequest | Request,
   allowedRoles?: string[]
 ): Promise<{ user: AuthenticatedUser | null; error: string | null; status: number }> {
   try {
-    // 1. Extract Bearer token if provided in request headers
+    // 1. Extract Bearer token and cookie token if provided in request headers
     const authHeader =
       request.headers.get("Authorization") || request.headers.get("authorization");
     let bearerToken: string | undefined;
@@ -88,46 +121,20 @@ export async function getAuthenticatedUser(
       bearerToken = authHeader.substring(7).trim();
     }
 
-    const supabase = await createSupabaseServerClient(bearerToken);
-
-    // 2. Query Supabase Auth for user session
-    let supabaseUser = null;
+    let cookieStore: any = null;
     try {
-      if (bearerToken) {
-        const { data } = await supabase.auth.getUser(bearerToken);
-        supabaseUser = data?.user;
-      }
-      if (!supabaseUser) {
-        const { data } = await supabase.auth.getUser();
-        supabaseUser = data?.user;
-      }
+      cookieStore = await cookies();
     } catch {
-      // Supabase auth service unavailable or invalid credentials
+      // Outside Next.js request context (scripts/tests)
     }
+    const tokenCookie = extractCookieTokenFromRequest(request, cookieStore);
+    const hasExplicitToken = Boolean(bearerToken || tokenCookie);
 
     let userRole = "";
     let authenticatedUser: AuthenticatedUser | null = null;
 
-    if (supabaseUser) {
-      const rawRole =
-        supabaseUser.user_metadata?.role ||
-        supabaseUser.app_metadata?.role ||
-        supabaseUser.role;
-
-      userRole = typeof rawRole === "string" ? rawRole.toUpperCase() : "";
-      
-      authenticatedUser = {
-        id: supabaseUser.id,
-        email: supabaseUser.email || "",
-        role: userRole,
-        name: supabaseUser.user_metadata?.name || supabaseUser.user_metadata?.full_name,
-        company_id: supabaseUser.app_metadata?.company_id || supabaseUser.user_metadata?.company_id,
-        college_id: supabaseUser.app_metadata?.college_id || supabaseUser.user_metadata?.college_id,
-        account_status: supabaseUser.app_metadata?.account_status || "ACTIVE"
-      };
-    } 
-    // 3. Fallback to Bearer token decoding (if it's a valid local JWT)
-    else if (bearerToken) {
+    // 2. Fast-path: Verify local CommandSkill Bearer JWT in-memory (<0.2ms, zero network I/O)
+    if (bearerToken) {
       const jwtPayload = await verifyAccessToken(bearerToken);
       if (jwtPayload && jwtPayload.userId) {
         userRole = (jwtPayload.role || "").toUpperCase();
@@ -140,49 +147,69 @@ export async function getAuthenticatedUser(
           college_id: jwtPayload.college_id as string | undefined,
         };
       }
-    } 
-    // 4. Fallback to Cookie processing
-    else {
-      let cookieStore: any = null;
+    }
+
+    // 3. Fast-path: Verify local Cookie JWT in-memory before any external calls
+    if (!authenticatedUser && tokenCookie) {
+      const jwtPayload = await verifyAccessToken(tokenCookie);
+      if (jwtPayload && jwtPayload.userId) {
+        userRole = (jwtPayload.role || "").toUpperCase();
+        authenticatedUser = {
+          id: jwtPayload.userId,
+          email: jwtPayload.email || "",
+          role: userRole,
+          name: (jwtPayload.name as string) || "",
+          company_id: jwtPayload.company_id as string | undefined,
+          college_id: jwtPayload.college_id as string | undefined,
+        };
+      }
+    }
+
+    // 4. Query remote Supabase Auth ONLY if local JWT did not authenticate AND Supabase is actually configured
+    if (!authenticatedUser && isSupabaseConfigured()) {
+      const supabase = await createSupabaseServerClient(bearerToken);
+      let supabaseUser = null;
       try {
-        cookieStore = await cookies();
+        if (bearerToken) {
+          const { data } = await supabase.auth.getUser(bearerToken);
+          supabaseUser = data?.user;
+        }
+        if (!supabaseUser) {
+          const { data } = await supabase.auth.getUser();
+          supabaseUser = data?.user;
+        }
       } catch {
-        // Outside Next.js request context (scripts/tests)
+        // Supabase auth service unavailable or invalid credentials
       }
 
-      let tokenCookie: string | undefined;
-      if (cookieStore) {
-        tokenCookie =
-          cookieStore.get("commandskill_access_token")?.value ||
-          cookieStore.get("sb-access-token")?.value;
-      }
-      if (!tokenCookie && (request as any)?.cookies?.get) {
-        tokenCookie =
-          (request as any).cookies.get("commandskill_access_token")?.value ||
-          (request as any).cookies.get("sb-access-token")?.value;
-      }
-      if (!tokenCookie && request.headers) {
-        const rawCookie = request.headers.get("cookie") || "";
-        const match = rawCookie.match(/(?:commandskill_access_token|sb-access-token)=([^;]+)/);
-        if (match) {
-          tokenCookie = decodeURIComponent(match[1].trim());
-        }
-      }
+      if (supabaseUser) {
+        const rawRole =
+          supabaseUser.user_metadata?.role ||
+          supabaseUser.app_metadata?.role ||
+          supabaseUser.role;
 
-      if (tokenCookie) {
-        const jwtPayload = await verifyAccessToken(tokenCookie);
-        if (jwtPayload && jwtPayload.userId) {
-          userRole = (jwtPayload.role || "").toUpperCase();
-          authenticatedUser = {
-            id: jwtPayload.userId,
-            email: jwtPayload.email || "",
-            role: userRole,
-            name: (jwtPayload.name as string) || "",
-            company_id: jwtPayload.company_id as string | undefined,
-            college_id: jwtPayload.college_id as string | undefined,
-          };
-        }
+        userRole = typeof rawRole === "string" ? rawRole.toUpperCase() : "";
+
+        authenticatedUser = {
+          id: supabaseUser.id,
+          email: supabaseUser.email || "",
+          role: userRole,
+          name: supabaseUser.user_metadata?.name || supabaseUser.user_metadata?.full_name,
+          company_id: supabaseUser.app_metadata?.company_id || supabaseUser.user_metadata?.company_id,
+          college_id: supabaseUser.app_metadata?.college_id || supabaseUser.user_metadata?.college_id,
+          account_status: supabaseUser.app_metadata?.account_status || "ACTIVE",
+        };
       }
+    }
+
+    // Never silently fall back to a mock/dev user if an explicit Bearer token or cookie
+    // was supplied and failed verification (expired, malformed, or tampered token).
+    if (!authenticatedUser && hasExplicitToken) {
+      return {
+        user: null,
+        error: "Unauthorized: Invalid or expired session token",
+        status: 401,
+      };
     }
 
     // 5. Mock header logic for testing/service access
@@ -208,6 +235,7 @@ export async function getAuthenticatedUser(
             email: user.email || "mock@example.com",
             role: userRole,
             name: user.name || "Mock User",
+            company_id: (user as any).companyId,
             college_id: user.collegeId,
           };
         }
@@ -324,7 +352,7 @@ export async function getAuthenticatedStudent(
 export async function getAuthenticatedRecruiter(
   request: NextRequest | Request
 ): Promise<{ recruiter: AuthenticatedRecruiter | null; error: string | null; status: number }> {
-  const { user, error, status } = await getAuthenticatedUser(request, ["RECRUITER"]);
+  const { user, error, status } = await getAuthenticatedUser(request, ["RECRUITER", "COMPANY_ADMIN"]);
   return {
     recruiter: user as AuthenticatedRecruiter | null,
     error,

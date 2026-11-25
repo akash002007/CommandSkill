@@ -93,7 +93,8 @@ export default function NewAssessmentPage() {
   const [examinationType, setExaminationType] = useState<string>("Technical Examination");
 
   // Step 2: Recruitment Drive
-  const [selectedDriveId, setSelectedDriveId] = useState("");
+  const driveIdParam = searchParams.get("driveId");
+  const [selectedDriveId, setSelectedDriveId] = useState(driveIdParam || "");
 
   // Step 3: Exam Pattern
   const [totalQuestionsPattern, setTotalQuestionsPattern] = useState(50);
@@ -631,40 +632,44 @@ export default function NewAssessmentPage() {
     <RoleGuard allowedRole="recruiter">
       <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 pb-20">
         {/* Top Header */}
-        <header className="sticky top-0 z-30 border-b border-neutral-200 dark:border-neutral-800 bg-white/95 dark:bg-neutral-900/95 backdrop-blur px-6 py-4">
-          <div className="max-w-7xl mx-auto flex items-center justify-between">
-            <div className="flex items-center gap-4">
+        <header className="sticky top-0 z-30 border-b border-neutral-200 dark:border-neutral-800 bg-white/95 dark:bg-neutral-900/95 backdrop-blur px-3 sm:px-6 py-3 sm:py-4">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 min-w-0">
+            <div className="flex items-start sm:items-center gap-2.5 sm:gap-4 min-w-0 flex-1">
               <Link
-                href="/dashboard/recruiter/assessments"
-                className="p-2 text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+                href={
+                  selectedDriveId
+                    ? `/dashboard/recruiter/drives/${selectedDriveId}/assessments`
+                    : "/dashboard/recruiter/drives?stage=assessments"
+                }
+                className="p-2 text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors shrink-0"
               >
                 <ArrowLeft className="w-5 h-5" />
               </Link>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-xl font-bold text-neutral-900 dark:text-white">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <h1 className="text-base sm:text-xl font-bold text-neutral-900 dark:text-white break-words">
                     {title || "New Recruitment Examination"}
                   </h1>
-                  <Badge variant="outline" className="text-xs bg-amber-50 dark:bg-amber-950/40 text-amber-600 border-amber-200">
+                  <Badge variant="outline" className="text-[10px] sm:text-xs bg-amber-50 dark:bg-amber-950/40 text-amber-600 border-amber-200 shrink-0">
                     RPSC EXAM BLUEPRINT
                   </Badge>
-                  <Badge variant="outline" className="text-xs text-neutral-500">
+                  <Badge variant="outline" className="text-[10px] sm:text-xs text-neutral-500 shrink-0">
                     DRAFT (v1)
                   </Badge>
                 </div>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                  Structured Paper Pattern • Blueprint Distribution • Controlled Merit & Cutoff
+                <p className="text-[11px] sm:text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 break-words">
+                  Structured Paper Pattern • Blueprint Distribution • Controlled Merit &amp; Cutoff
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end shrink-0">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={handleSaveDraft}
                 disabled={isSaving}
-                className="text-xs font-semibold"
+                className="text-xs font-semibold flex-1 sm:flex-initial justify-center"
               >
                 {isSaving ? "Saving..." : "Save Draft"}
               </Button>
@@ -672,16 +677,16 @@ export default function NewAssessmentPage() {
                 size="sm"
                 onClick={handlePublishAssessment}
                 disabled={isPublishing || selectedQuestionIds.length === 0}
-                className="text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
+                className="text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex-1 sm:flex-initial justify-center"
               >
-                <Send className="w-3.5 h-3.5 mr-1.5" />
+                <Send className="w-3.5 h-3.5 mr-1.5 shrink-0" />
                 {isPublishing ? "Publishing..." : "Publish Examination"}
               </Button>
             </div>
           </div>
 
           {/* Stepper Bar */}
-          <div className="max-w-7xl mx-auto mt-4 overflow-x-auto pb-1 scrollbar-thin">
+          <div className="max-w-7xl mx-auto mt-3 sm:mt-4 overflow-x-auto pb-1 scrollbar-thin min-w-0">
             <div className="flex items-center gap-1.5 min-w-max">
               {STEPS.map((s, idx) => {
                 const Icon = s.icon;
@@ -723,13 +728,13 @@ export default function NewAssessmentPage() {
         </header>
 
         {/* Main Content Area */}
-        <main className="max-w-7xl mx-auto px-6 py-8">
-          <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+        <main className="max-w-7xl mx-auto px-3 sm:px-6 py-5 sm:py-8 min-w-0">
+          <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 sm:gap-8 min-w-0">
             {/* Main Step Workspace */}
-            <div className="lg:col-span-3 space-y-6">
+            <div className="lg:col-span-3 space-y-6 min-w-0">
               {/* STEP 1: Basic Information */}
               {currentStep === 1 && (
-                <Card className="p-6 space-y-6">
+                <Card className="p-4 sm:p-6 space-y-6 min-w-0">
                   <div>
                     <h2 className="text-lg font-bold text-neutral-900 dark:text-white">Step 1: Examination Basic Details</h2>
                     <p className="text-xs text-neutral-500">Provide official identity and scope for this recruitment examination.</p>
@@ -744,7 +749,7 @@ export default function NewAssessmentPage() {
                         type="text"
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
-                        placeholder="e.g., Senior Backend Engineer Technical Examination"
+                        placeholder="e.g., Backend Engineer Exam"
                         className="w-full px-3.5 py-2 text-sm rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 focus:outline-none focus:ring-2 focus:ring-primary-500"
                       />
                     </div>
@@ -973,9 +978,9 @@ export default function NewAssessmentPage() {
                         key={sec.id}
                         className="p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 space-y-3"
                       >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <span className="w-6 h-6 rounded-full bg-primary-50 dark:bg-primary-950 text-primary-600 font-bold text-xs flex items-center justify-center">
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <div className="flex items-center gap-2 min-w-0 flex-1">
+                            <span className="w-6 h-6 rounded-full bg-primary-50 dark:bg-primary-950 text-primary-600 font-bold text-xs flex items-center justify-center shrink-0">
                               {idx + 1}
                             </span>
                             <input
@@ -986,7 +991,7 @@ export default function NewAssessmentPage() {
                                 copy[idx].name = e.target.value;
                                 setSections(copy);
                               }}
-                              className="font-semibold text-sm bg-transparent border-b border-dashed border-neutral-300 dark:border-neutral-700 px-1 focus:outline-none focus:border-primary-500"
+                              className="font-semibold text-sm bg-transparent border-b border-dashed border-neutral-300 dark:border-neutral-700 px-1 focus:outline-none focus:border-primary-500 min-w-0 w-full flex-1"
                             />
                           </div>
 
@@ -1060,7 +1065,7 @@ export default function NewAssessmentPage() {
                   </div>
 
                   {/* Section Balancer Alert */}
-                  <div className={`p-4 rounded-xl border text-xs flex items-center justify-between ${
+                  <div className={`p-4 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
                     sectionTotalQuestions === totalQuestionsPattern && sectionTotalMarks === totalMarksPattern
                       ? "bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 text-emerald-800 dark:text-emerald-300"
                       : "bg-amber-50 dark:bg-amber-950/20 border-amber-200 text-amber-800 dark:text-amber-300"
@@ -1084,9 +1089,9 @@ export default function NewAssessmentPage() {
 
               {/* STEP 5: Question Blueprint */}
               {currentStep === 5 && (
-                <Card className="p-6 space-y-6">
-                  <div className="flex items-center justify-between">
-                    <div>
+                <Card className="p-4 sm:p-6 space-y-6">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
                       <h2 className="text-lg font-bold text-neutral-900 dark:text-white">Step 5: Question Paper Blueprint</h2>
                       <p className="text-xs text-neutral-500">Configure Easy, Medium, and Hard question distributions per section.</p>
                     </div>
@@ -1094,7 +1099,7 @@ export default function NewAssessmentPage() {
                       size="sm"
                       onClick={handleGenerateFromBlueprint}
                       disabled={isGeneratingBlueprint}
-                      className="text-xs bg-primary-600 hover:bg-primary-700 text-white"
+                      className="text-xs bg-primary-600 hover:bg-primary-700 text-white shrink-0"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${isGeneratingBlueprint ? "animate-spin" : ""}`} />
                       {isGeneratingBlueprint ? "Validating & Generating..." : "Generate Paper from Blueprint"}
@@ -1104,14 +1109,14 @@ export default function NewAssessmentPage() {
                   <div className="space-y-4">
                     {sections.map((sec, idx) => (
                       <div key={sec.id} className="p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 space-y-3">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-semibold text-sm">{sec.name} ({sec.totalQuestions} Questions)</span>
                           <span className="text-xs text-neutral-500">
                             Allocated: {(sec.easyCount || 0) + (sec.mediumCount || 0) + (sec.hardCount || 0)} / {sec.totalQuestions}
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-4 text-xs">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 text-xs">
                           <div>
                             <label className="text-[11px] text-emerald-600 font-semibold block mb-1">Easy Questions</label>
                             <input
@@ -1179,8 +1184,8 @@ export default function NewAssessmentPage() {
                   </div>
 
                   {/* Question Bank Tabs */}
-                  <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-3">
-                    <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 dark:border-neutral-800 pb-3">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                       {[
                         { key: "all", label: "All Questions" },
                         { key: "system", label: "CommandSkill System" },
@@ -1222,7 +1227,7 @@ export default function NewAssessmentPage() {
                         />
                       </div>
 
-                      <div className="grid grid-cols-3 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
                           <label className="font-semibold block mb-1">Type</label>
                           <select
@@ -1799,7 +1804,7 @@ export default function NewAssessmentPage() {
               )}
 
               {/* Stepper Navigation Buttons */}
-              <div className="flex items-center justify-between pt-4 border-t border-neutral-200 dark:border-neutral-800">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-neutral-200 dark:border-neutral-800">
                 <Button
                   variant="outline"
                   size="sm"
@@ -1810,7 +1815,7 @@ export default function NewAssessmentPage() {
                   <ArrowLeft className="w-3.5 h-3.5 mr-1" /> Previous Step
                 </Button>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 ml-auto">
                   <span className="text-xs text-neutral-400">Step {currentStep} of {STEPS.length}</span>
                   <Button
                     size="sm"
@@ -1825,7 +1830,7 @@ export default function NewAssessmentPage() {
             </div>
 
             {/* Live Exam Blueprint Summary Panel (Right Column) */}
-            <div className="lg:col-span-1 space-y-4">
+            <div className="lg:col-span-1 space-y-4 min-w-0">
               <Card className="p-4 space-y-4 sticky top-24">
                 <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-2">
                   <span className="font-bold text-xs uppercase tracking-wider text-neutral-700 dark:text-neutral-300">

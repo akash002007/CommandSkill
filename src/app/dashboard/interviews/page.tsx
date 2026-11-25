@@ -19,6 +19,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
+import { CompanyLogo } from "@/components/shared/CompanyLogo";
 
 interface StudentInterviewItem {
   id: string;
@@ -117,38 +118,33 @@ export default function StudentInterviewsPage() {
                   hoverEffect
                   className="p-5 border-border bg-card space-y-4 transition-all"
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex items-start gap-3.5 min-w-0">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
+                    <div className="flex items-start gap-3.5 min-w-0 flex-1">
                       <div className="w-12 h-12 rounded-xl bg-muted border border-border p-1 overflow-hidden shrink-0 flex items-center justify-center">
-                        {int.companyLogo ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={int.companyLogo}
-                            alt={int.company}
-                            className="w-full h-full object-contain"
-                          />
-                        ) : (
-                          <Building2 className="w-6 h-6 text-muted-foreground" />
-                        )}
+                        <CompanyLogo
+                          src={int.companyLogo}
+                          company={int.company}
+                          iconClassName="w-6 h-6 text-muted-foreground"
+                        />
                       </div>
 
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-sm sm:text-base text-foreground leading-snug truncate">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <h3 className="font-bold text-sm sm:text-base text-foreground leading-snug line-clamp-2 break-words">
                             {int.type} Interview • {int.driveTitle}
                           </h3>
                           {isScheduled ? (
-                            <Badge variant="purple" size="sm" className="font-bold">
+                            <Badge variant="purple" size="sm" className="font-bold shrink-0 whitespace-nowrap">
                               Scheduled
                             </Badge>
                           ) : (
-                            <Badge variant="emerald" size="sm" className="font-bold">
+                            <Badge variant="emerald" size="sm" className="font-bold shrink-0 whitespace-nowrap">
                               Completed ✓
                             </Badge>
                           )}
                         </div>
 
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-xs text-muted-foreground leading-relaxed break-words">
                           {int.company} • Interviewer:{" "}
                           <strong className="text-foreground">{int.interviewerName}</strong>
                         </p>
@@ -156,16 +152,18 @@ export default function StudentInterviewsPage() {
                     </div>
 
                     {/* Join Meeting / Status CTA */}
-                    <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+                    <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
                       {isScheduled && int.meetingLink ? (
                         <a
                           href={int.meetingLink}
                           target="_blank"
                           rel="noopener noreferrer"
+                          className="w-full sm:w-auto"
                         >
                           <Button
                             variant="gradient"
                             size="sm"
+                            className="w-full sm:w-auto"
                             leftIcon={<Video className="w-3.5 h-3.5" />}
                             rightIcon={<ExternalLink className="w-3 h-3" />}
                           >
@@ -173,8 +171,8 @@ export default function StudentInterviewsPage() {
                           </Button>
                         </a>
                       ) : (
-                        <Link href={`/dashboard/applications`}>
-                          <Button variant="outline" size="sm">
+                        <Link href={`/dashboard/applications`} className="w-full sm:w-auto">
+                          <Button variant="outline" size="sm" className="w-full sm:w-auto">
                             View in Application
                           </Button>
                         </Link>

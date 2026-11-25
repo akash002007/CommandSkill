@@ -24,6 +24,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
+import { CompanyLogo } from "@/components/shared/CompanyLogo";
 import { CandidateAssessmentRecord } from "@/types";
 
 interface EnrichedAssessment extends CandidateAssessmentRecord {
@@ -283,27 +284,22 @@ export default function StudentAssessmentsPage() {
                   hoverEffect
                   className="p-5 border-border bg-card space-y-4 flex flex-col justify-between rounded-3xl shadow-sm"
                 >
-                  <div className="space-y-3.5">
+                  <div className="space-y-3.5 min-w-0">
                     {/* Header */}
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="flex flex-col min-[380px]:flex-row items-start justify-between gap-2.5 min-w-0">
+                      <div className="flex items-center gap-3 min-w-0 flex-1 w-full">
                         <div className="w-10 h-10 rounded-2xl bg-muted border border-border p-1 overflow-hidden shrink-0 flex items-center justify-center">
-                          {ass.companyLogo ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={ass.companyLogo}
-                              alt={ass.company || "Company"}
-                              className="w-full h-full object-contain"
-                            />
-                          ) : (
-                            <Building2 className="w-5 h-5 text-muted-foreground" />
-                          )}
+                          <CompanyLogo
+                            src={ass.companyLogo}
+                            company={ass.company || "Company"}
+                            iconClassName="w-5 h-5 text-muted-foreground"
+                          />
                         </div>
                         <div className="min-w-0 flex-1">
                           <h3 className="font-bold text-sm sm:text-base text-foreground leading-snug line-clamp-2 break-words">
                             {ass.assessmentName}
                           </h3>
-                          <p className="text-xs text-muted-foreground truncate font-medium mt-0.5">
+                          <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2 font-medium mt-0.5 break-words">
                             {ass.company} • Part of {ass.driveTitle}
                           </p>
                         </div>

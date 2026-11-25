@@ -174,13 +174,14 @@ export function GoogleSignInButton({
         // Render official GSI button in overlay container for direct user click handling
         if (gsiRenderRef.current) {
           gsiRenderRef.current.innerHTML = "";
+          const buttonWidth = Math.max(200, Math.min(380, gsiRenderRef.current.clientWidth || 300));
           window.google.accounts.id.renderButton(gsiRenderRef.current, {
             type: "standard",
             theme: "outline",
             size: "large",
             text: mode === "signup" ? "signup_with" : "continue_with",
             shape: "rectangular",
-            width: 380,
+            width: buttonWidth,
           });
         }
       } catch (initErr) {
@@ -237,7 +238,7 @@ export function GoogleSignInButton({
       {isGsiLoaded && isValidClientId && (
         <div
           ref={gsiRenderRef}
-          className="absolute inset-0 opacity-[0.001] z-20 cursor-pointer flex items-center justify-center scale-150 overflow-hidden"
+          className="absolute inset-0 opacity-[0.001] z-20 cursor-pointer flex items-center justify-center scale-y-125 overflow-hidden"
           aria-hidden="true"
         />
       )}

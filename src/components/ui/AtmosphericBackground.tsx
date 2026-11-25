@@ -21,7 +21,7 @@ export interface AtmosphericBackgroundProps {
   children?: React.ReactNode;
 }
 
-export function AtmosphericBackground({
+export const AtmosphericBackground = React.memo(function AtmosphericBackground({
   variant = "minimal",
   className,
   showPattern = true,
@@ -33,20 +33,20 @@ export function AtmosphericBackground({
     <div className={cn("relative overflow-hidden w-full", className)}>
       {/* Visual Layer 1: Huge Ambient Light Sources (500px - 1200px extending beyond viewport) */}
       <div className="absolute inset-0 pointer-events-none -z-10 overflow-hidden" aria-hidden="true">
-        {/* Global base light blooms for all atmospheric variants */}
+        {/* Global base light blooms — hidden extra wide offscreen blurs on tiny viewports to reduce GPU overdraw */}
         {variant !== "minimal" && (
           <>
-            {/* Top-Left: Large Soft Blue Glow */}
-            <div className="absolute -top-[15%] -left-[10%] w-[700px] sm:w-[950px] h-[600px] sm:h-[800px] bg-blue-500/[0.075] dark:bg-blue-500/[0.08] blur-[150px] rounded-full animate-ambient-slow" />
+            {/* Top-Left: Soft Blue Glow */}
+            <div className="absolute -top-[15%] -left-[10%] w-[340px] sm:w-[750px] lg:w-[950px] h-[300px] sm:h-[600px] lg:h-[800px] bg-blue-500/[0.075] dark:bg-blue-500/[0.08] blur-[80px] sm:blur-[120px] rounded-full animate-ambient-slow transform-gpu" />
 
-            {/* Top-Right: Large Soft Cyan Glow */}
-            <div className="absolute -top-[10%] -right-[12%] w-[650px] sm:w-[850px] h-[550px] sm:h-[750px] bg-cyan-400/[0.065] dark:bg-cyan-400/[0.06] blur-[140px] rounded-full animate-pulse-glow" />
+            {/* Top-Right: Soft Cyan Glow (desktop/tablet) */}
+            <div className="hidden sm:block absolute -top-[10%] -right-[12%] w-[650px] lg:w-[850px] h-[550px] lg:h-[750px] bg-cyan-400/[0.065] dark:bg-cyan-400/[0.06] blur-[110px] rounded-full animate-pulse-glow transform-gpu" />
 
-            {/* Center: Very Subtle Indigo / Violet Atmospheric Aura */}
-            <div className="absolute top-[35%] left-1/2 -translate-x-1/2 w-[600px] sm:w-[800px] h-[500px] sm:h-[650px] bg-indigo-500/[0.04] dark:bg-indigo-500/[0.05] blur-[160px] rounded-full" />
+            {/* Center: Very Subtle Indigo Aura (desktop) */}
+            <div className="hidden lg:block absolute top-[35%] left-1/2 -translate-x-1/2 w-[750px] h-[550px] bg-indigo-500/[0.04] dark:bg-indigo-500/[0.05] blur-[120px] rounded-full transform-gpu" />
 
-            {/* Bottom: Faint Blue Ambient Glow */}
-            <div className="absolute -bottom-[20%] left-1/2 -translate-x-1/2 w-[800px] sm:w-[1100px] h-[450px] sm:h-[600px] bg-blue-600/[0.05] dark:bg-blue-600/[0.06] blur-[160px] rounded-full" />
+            {/* Bottom: Faint Blue Ambient Glow (desktop) */}
+            <div className="hidden sm:block absolute -bottom-[20%] left-1/2 -translate-x-1/2 w-[750px] lg:w-[1000px] h-[400px] lg:h-[520px] bg-blue-600/[0.05] dark:bg-blue-600/[0.06] blur-[120px] rounded-full transform-gpu" />
           </>
         )}
 
@@ -201,4 +201,4 @@ export function AtmosphericBackground({
       {children}
     </div>
   );
-}
+});

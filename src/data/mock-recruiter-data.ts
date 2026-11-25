@@ -7,6 +7,7 @@ import {
   Conversation,
   RecruiterInterview,
 } from "@/types";
+import { getProfileStrength } from "@/lib/profile-strength";
 
 export const initialMockRecruiterInternships: RecruiterInternship[] = [
   {
@@ -633,7 +634,7 @@ export const initialMockRecruiterApplicants: RecruiterApplicant[] = [
   },
 ];
 
-const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
+const rawMockRecruiterStudents: Omit<RecruiterStudentCandidate, "profileCompletion">[] = [
   {
     id: "cand_1",
     name: "Alex Rivera",
@@ -645,7 +646,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "3.92 / 4.0",
     location: "San Francisco, CA / Remote",
     skills: ["TypeScript", "React", "Rust", "Node.js", "Docker", "PostgreSQL", "FastAPI", "WebSockets"],
-    profileCompletion: 95,
     status: "Actively Interviewing",
     bio: "Passionate full-stack & systems engineer. Winner of CalHacks 2024. Creator of PulseFlow and DeepQuery.",
     isShortlisted: true,
@@ -693,7 +693,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "3.88 / 4.0",
     location: "Berkeley, CA",
     skills: ["React", "TypeScript", "Next.js", "Tailwind CSS", "GraphQL", "Figma", "Redux"],
-    profileCompletion: 92,
     status: "Open to Summer 2026 Internships",
     bio: "Frontend developer focused on component systems, web performance, and developer ergonomics.",
     isShortlisted: true,
@@ -724,7 +723,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "3.91 / 4.0",
     location: "Cambridge, MA",
     skills: ["C", "C++", "Rust", "Go", "Linux", "Raft", "Distributed Storage", "Docker"],
-    profileCompletion: 90,
     status: "Open to Summer 2026 Internships",
     bio: "MIT junior building consensus protocols, concurrent data structures, and deterministic distributed systems.",
     isShortlisted: false,
@@ -754,7 +752,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "3.96 / 4.0",
     location: "Pittsburgh, PA / Remote",
     skills: ["Python", "PyTorch", "GNNs", "TensorFlow", "Spark", "PostgreSQL", "FastAPI"],
-    profileCompletion: 96,
     status: "Actively Interviewing",
     bio: "CMU ML researcher focusing on graph neural networks and financial anomaly detection.",
     isShortlisted: true,
@@ -785,7 +782,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "3.75 / 4.0",
     location: "Seattle, WA",
     skills: ["Go", "C++", "Kubernetes", "Linux Kernel", "Docker", "gRPC", "Prometheus", "eBPF"],
-    profileCompletion: 88,
     status: "Open to Summer 2026 Internships",
     bio: "UW student researcher specializing in kernel observability, container networking, and eBPF tracing.",
     isShortlisted: false,
@@ -815,7 +811,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "3.85 / 4.0",
     location: "Providence, RI / New York, NY",
     skills: ["Figma", "Design Systems", "Prototyping", "React", "CSS Animations", "UX Research"],
-    profileCompletion: 94,
     status: "Open to Summer 2026 Internships",
     bio: "Design technologist exploring keyboard-first workflows, micro-interactions, and financial UI clarity.",
     isShortlisted: true,
@@ -846,7 +841,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "3.89 / 4.0",
     location: "Waterloo, ON / San Francisco, CA",
     skills: ["Kotlin", "Java", "Swift", "React Native", "Android", "iOS", "GraphQL"],
-    profileCompletion: 91,
     status: "Open to Summer 2026 Internships",
     bio: "Waterloo SE with 4 co-op rotations across fintech and mobile products. Built mobile payment widgets.",
     isShortlisted: false,
@@ -876,7 +870,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "3.94 / 4.0",
     location: "Urbana, IL / Chicago, IL",
     skills: ["Rust", "C++", "Solidity", "Cryptography", "PostgreSQL", "Zero Knowledge Proofs"],
-    profileCompletion: 89,
     status: "Open to Summer 2026 Internships",
     bio: "UIUC junior passionate about applied cryptography, zero-knowledge verification, and low-latency smart contracts.",
     isShortlisted: false,
@@ -908,7 +901,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "3.95 / 4.0",
     location: "Baltimore, MD / Remote",
     skills: ["PCR & Gel Electrophoresis", "CRISPR-Cas9", "Bioinformatics", "Cell Culture", "HPLC", "R & Bioconductor", "GLP Standards"],
-    profileCompletion: 94,
     status: "Open to Summer 2026 Internships",
     bio: "Biotechnology researcher at Johns Hopkins investigating CRISPR guide RNA optimization and oncology biomarker pipelines.",
     isShortlisted: true,
@@ -959,7 +951,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "3.91 / 4.0",
     location: "Philadelphia, PA / New York, NY",
     skills: ["Financial Modeling", "LBO Valuation", "DCF Analysis", "M&A Advisory", "Capital Structure", "Excel VBA", "Bloomberg Terminal"],
-    profileCompletion: 96,
     status: "Actively Interviewing",
     bio: "Wharton MBA candidate with deep experience in leveraged buyouts, capital allocation strategy, and SaaS financial forecasting.",
     isShortlisted: true,
@@ -1008,7 +999,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "3.87 / 4.0",
     location: "New York, NY / Hybrid",
     skills: ["Brand Management", "Digital Marketing", "Consumer Research", "Omni-channel Strategy", "Google Analytics", "SEM/SEO", "Content Marketing"],
-    profileCompletion: 91,
     status: "Open to Summer 2026 Internships",
     bio: "NYU Stern senior passionate about human-centered brand storytelling, DTC e-commerce expansion, and viral product positioning.",
     isShortlisted: false,
@@ -1040,7 +1030,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "9.4 / 10.0",
     location: "Delhi, India / Mumbai, India",
     skills: ["Financial Accounting", "Corporate Taxation", "Audit & Assurance", "IFRS / GAAP", "TallyPrime", "Excel & PowerBI", "Cost Accounting"],
-    profileCompletion: 92,
     status: "Open to Summer 2026 Internships",
     bio: "SRCC commerce scholar with top rank in university accounting competitions. Experienced in corporate audit preparation and tax planning.",
     isShortlisted: false,
@@ -1071,7 +1060,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "3.96 / 4.0",
     location: "New Delhi / International",
     skills: ["Clinical Examination", "Patient Diagnosis", "ICU & Emergency Triage", "Clinical Pharmacology", "Biostatistics", "Medical Ethics", "BLS/ACLS"],
-    profileCompletion: 97,
     status: "Actively Interviewing",
     bio: "Medical scholar at AIIMS with clinical rotations across Cardiology, Pediatrics, and Trauma care. Published co-author in 2 indexed medical journals.",
     isShortlisted: true,
@@ -1112,7 +1100,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "3.89 / 4.0",
     location: "Philadelphia, PA / Remote",
     skills: ["Patient Care Plans", "Medication Administration", "Vital Signs Monitoring", "EHR / Epic Systems", "Infection Control", "IV Cannulation", "HIPAA Compliance"],
-    profileCompletion: 90,
     status: "Open to Summer 2026 Internships",
     bio: "Penn Nursing junior completing 600+ clinical preceptorship hours in surgical ICU and pediatric step-down units.",
     isShortlisted: false,
@@ -1143,7 +1130,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "3.92 / 4.0",
     location: "Chapel Hill, NC",
     skills: ["Drug Formulation", "Pharmacokinetics", "Therapeutic Drug Monitoring", "Compounding", "FDA Regulatory Submissions", "USP <797>/<800>"],
-    profileCompletion: 93,
     status: "Open to Summer 2026 Internships",
     bio: "Pharmacy scholar focusing on targeted nanoparticle drug delivery systems and hospital formulary management.",
     isShortlisted: false,
@@ -1174,7 +1160,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "3.94 / 4.0",
     location: "Bengaluru, India / London",
     skills: ["Contract Drafting", "Legal Research", "Mergers & Acquisitions", "Antitrust / Competition Law", "Westlaw / Manupatra", "Arbitration & Litigation", "Due Diligence"],
-    profileCompletion: 95,
     status: "Actively Interviewing",
     bio: "Top debater and moot court champion at NLSIU. Experienced in drafting shareholder agreements and cross-border commercial dispute briefs.",
     isShortlisted: true,
@@ -1206,7 +1191,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "3.93 / 4.0",
     location: "Providence, RI / New York, NY",
     skills: ["Design Systems", "Typography", "Visual Identity", "Figma", "Adobe Illustrator & InDesign", "Motion Design", "Creative Direction"],
-    profileCompletion: 96,
     status: "Open to Summer 2026 Internships",
     bio: "RISD design honors student crafting modular visual identities, publication systems, and accessible spatial graphics.",
     isShortlisted: true,
@@ -1239,7 +1223,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "3.88 / 4.0",
     location: "Ithaca, NY / San Francisco, CA",
     skills: ["Rhino 3D", "Grasshopper Parametric", "Revit & BIM", "AutoCAD", "Environmental Simulation", "Scale Model Fabrication", "V-Ray Rendering"],
-    profileCompletion: 92,
     status: "Open to Summer 2026 Internships",
     bio: "Cornell architecture scholar designing net-zero carbon community centers and kinetic facade systems.",
     isShortlisted: false,
@@ -1271,7 +1254,6 @@ const rawMockRecruiterStudents: RecruiterStudentCandidate[] = [
     cgpa: "3.92 / 4.0",
     location: "New York, NY / Remote",
     skills: ["Behavioral Research", "Survey Design", "Statistical Analysis (SPSS/R)", "Human Factors", "User Psychology", "Talent Assessment", "Qualitative Interviews"],
-    profileCompletion: 90,
     status: "Open to Summer 2026 Internships",
     bio: "Columbia researcher studying workplace psychological safety, decision architecture, and student cognitive retention.",
     isShortlisted: false,
@@ -1434,8 +1416,9 @@ const candidateDnaMap: Record<string, any> = {
 
 export const initialMockRecruiterStudents: RecruiterStudentCandidate[] = rawMockRecruiterStudents.map((cand) => {
   const existingDna = candidateDnaMap[cand.id];
+  const profileCompletion = getProfileStrength(cand);
   if (existingDna) {
-    return { ...cand, careerDNA: existingDna };
+    return { ...cand, profileCompletion, careerDNA: existingDna };
   }
 
   // Deterministic fallback Career DNA for remaining candidates
@@ -1445,6 +1428,7 @@ export const initialMockRecruiterStudents: RecruiterStudentCandidate[] = rawMock
 
   return {
     ...cand,
+    profileCompletion,
     careerDNA: {
       score,
       rating,

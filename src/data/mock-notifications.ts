@@ -1,4 +1,8 @@
 import { NotificationItem, ConnectedAccount } from "@/types";
+import { defaultStudentUser } from "@/data/mock-users";
+import { getProfileStrength } from "@/lib/profile-strength";
+
+const defaultProfileStrength = getProfileStrength(defaultStudentUser);
 
 export const initialMockNotifications: NotificationItem[] = [
   {
@@ -40,8 +44,14 @@ export const initialMockNotifications: NotificationItem[] = [
   {
     id: "notif_5",
     type: "system",
-    title: "Profile Strength: 85%",
-    description: "Add a verified coding profile or 3rd project to reach 100% profile visibility for recruiters.",
+    title:
+      defaultProfileStrength === 100
+        ? "Profile Strength: Complete"
+        : `Profile Strength: ${defaultProfileStrength}%`,
+    description:
+      defaultProfileStrength === 100
+        ? "Your student profile is complete and ready for top recruiter visibility."
+        : "Complete your skills, resume, and proof-of-work projects to maximize profile visibility for recruiters.",
     timestamp: "3 days ago",
     isRead: true,
     actionUrl: "/dashboard/profile",

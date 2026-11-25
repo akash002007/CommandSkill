@@ -50,32 +50,44 @@ export default function CollegePlacementIntelligencePage() {
   // Placement Trend Metric Toggle
   const [trendMetric, setTrendMetric] = useState<"placed" | "applications" | "interviews" | "internships">("placed");
 
-  // Fetch intelligence data whenever filters change
-  const fetchIntelligence = async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        academicYear,
-        department,
-        program,
-        opportunityType,
-        company,
-        dateRange,
-      });
-      const res = await fetch(`/api/college/intelligence?${params.toString()}`);
-      if (res.ok) {
-        const json = await res.json();
-        setData(json.data);
-      }
-    } catch (err) {
-      console.error("Failed to load placement intelligence:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Fetch intelligence data whenever filters change, with request cancellation for rapid filter switches
   useEffect(() => {
-    fetchIntelligence();
+    const controller = new AbortController();
+    setLoading(true);
+
+    const params = new URLSearchParams({
+      academicYear,
+      department,
+      program,
+      opportunityType,
+      company,
+      dateRange,
+    });
+
+    fetch(`/api/college/intelligence?${params.toString()}`, {
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (res.ok) return res.json();
+        throw new Error("Failed to load");
+      })
+      .then((json) => {
+        setData(json.data);
+      })
+      .catch((err) => {
+        if (err.name !== "AbortError") {
+          console.error("Failed to load placement intelligence:", err);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
   }, [academicYear, department, program, opportunityType, company, dateRange]);
 
   const kpis = data?.kpis;
@@ -90,23 +102,30 @@ export default function CollegePlacementIntelligencePage() {
   const selectedFunnelStage = funnel?.stages?.[selectedFunnelStageIndex] || funnel?.stages?.[2];
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-8">
+    <div className="max-w-7xl mx-auto space-y-6 sm:space-y-8">
       {/* 1. Header Banner & Title */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-blue-950 via-indigo-950 to-purple-950 p-6 sm:p-8 text-white shadow-xl border border-indigo-900/50">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-2xl bg-white/10 backdrop-blur-md flex items-center justify-center text-white border border-white/20 shadow-inner">
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-blue-950 via-indigo-950 to-purple-950 p-4 sm:p-8 text-white shadow-xl border border-indigo-900/50">
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
+          <div className="space-y-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-white/10 backdrop-blur-md flex items-center justify-center text-white border border-white/20 shadow-inner shrink-0">
                 <BarChart3 className="w-5 h-5 text-indigo-300" />
               </div>
-              <span className="text-xs font-bold uppercase tracking-wider text-indigo-300">
+              <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-indigo-300">
                 Institutional Analytics & Outcomes
               </span>
-              <Badge variant="emerald" className="bg-emerald-500/20 text-emerald-300 border-emerald-500/30 text-[10px]">
+              <Badge
+                variant="emerald"
+                className="bg-emerald-500/20 text-emerald-300 border-emerald-500/30 text-[10px] inline-flex items-center gap-1.5"
+              >
+                <span className="relative flex h-2 w-2" aria-hidden="true">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+                </span>
                 Live Intelligence
               </Badge>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+            <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight">
               {data?.college?.name || "Campus"} Placement Intelligence
             </h1>
             <p className="text-xs sm:text-sm text-indigo-200/90 max-w-2xl leading-relaxed">
@@ -114,15 +133,15 @@ export default function CollegePlacementIntelligencePage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
-            <Link href="/college/reports">
-              <Button variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/20 text-xs gap-1.5 backdrop-blur-md">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
+            <Link href="/college/reports" className="w-full min-[380px]:w-auto">
+              <Button variant="outline" className="w-full min-[380px]:w-auto bg-white/10 hover:bg-white/20 text-white border-white/20 text-xs gap-1.5 backdrop-blur-md">
                 <Download className="w-3.5 h-3.5" />
                 Generate Reports
               </Button>
             </Link>
-            <Link href="/college/career-dna">
-              <Button className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs gap-1.5 shadow-lg shadow-indigo-600/30">
+            <Link href="/college/analytics?tab=skills" className="w-full min-[380px]:w-auto">
+              <Button className="w-full min-[380px]:w-auto bg-indigo-600 hover:bg-indigo-500 text-white text-xs gap-1.5 shadow-lg shadow-indigo-600/30">
                 <Dna className="w-3.5 h-3.5" />
                 Skill Gap Explorer
               </Button>
@@ -131,8 +150,10 @@ export default function CollegePlacementIntelligencePage() {
         </div>
 
         {/* Subtle decorative background circles */}
-        <div className="absolute top-0 right-0 -mt-8 -mr-8 w-64 h-64 rounded-full bg-blue-500/10 blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-1/3 -mb-10 w-48 h-48 rounded-full bg-purple-500/10 blur-2xl pointer-events-none" />
+        <div aria-hidden="true" className="absolute inset-0 overflow-hidden pointer-events-none -z-10 rounded-2xl sm:rounded-3xl">
+          <div className="absolute top-0 right-0 -mt-8 -mr-8 w-64 h-64 rounded-full bg-blue-500/10 blur-3xl" />
+          <div className="absolute bottom-0 left-1/3 -mb-10 w-48 h-48 rounded-full bg-purple-500/10 blur-2xl" />
+        </div>
       </div>
 
       {/* 2. Global Filter Bar */}
@@ -250,7 +271,7 @@ export default function CollegePlacementIntelligencePage() {
       </Card>
 
       {/* 3. Primary KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 min-[340px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-3 sm:gap-4">
         <Card className="p-4 rounded-2xl bg-card border border-border/80 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-[11px] font-medium">Total Students</span>

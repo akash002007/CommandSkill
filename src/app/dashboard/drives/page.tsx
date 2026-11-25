@@ -24,6 +24,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
+import { CompanyLogo } from "@/components/shared/CompanyLogo";
 import { RecruitmentDrive } from "@/types";
 
 interface EnrichedDrive extends RecruitmentDrive {
@@ -231,30 +232,25 @@ export default function StudentRecruitmentDrivesPage() {
                 <Card
                   key={drive.id}
                   hoverEffect
-                  className="p-5 border-border bg-card flex flex-col justify-between space-y-4 transition-all hover:border-blue-500/40"
+                  className="p-4 sm:p-5 border-border bg-card flex flex-col justify-between space-y-4 transition-all hover:border-blue-500/40 min-w-0"
                 >
-                  <div className="space-y-3.5">
-                    {/* Top Row: Company & Status Badges */}
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-12 h-12 rounded-xl bg-muted border border-border overflow-hidden shrink-0 p-1 flex items-center justify-center">
-                          {drive.companyLogo ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={drive.companyLogo}
-                              alt={drive.company}
-                              className="w-full h-full object-contain"
-                            />
-                          ) : (
-                            <Building2 className="w-6 h-6 text-muted-foreground" />
-                          )}
+                  <div className="space-y-3.5 min-w-0">
+                    {/* Top Row: Company Meta & Status Badge */}
+                    <div className="flex items-start justify-between gap-2.5 min-w-0">
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                        <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-muted border border-border overflow-hidden shrink-0 p-1 flex items-center justify-center">
+                          <CompanyLogo
+                            src={drive.companyLogo}
+                            company={drive.company}
+                            iconClassName="w-5 h-5 sm:w-6 sm:h-6 text-muted-foreground"
+                          />
                         </div>
-                        <div className="min-w-0">
-                          <h3 className="font-bold text-sm sm:text-base text-foreground leading-snug truncate">
-                            {drive.title}
-                          </h3>
-                          <p className="text-xs text-muted-foreground truncate font-medium">
-                            {drive.company} • {drive.department}
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold text-foreground truncate">
+                            {drive.company}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                            {drive.department}
                           </p>
                         </div>
                       </div>
@@ -278,6 +274,11 @@ export default function StudentRecruitmentDrivesPage() {
                         </Badge>
                       )}
                     </div>
+
+                    {/* Full-width Readable Role Title */}
+                    <h3 className="font-bold text-base sm:text-lg text-foreground leading-snug line-clamp-2">
+                      {drive.title}
+                    </h3>
 
                     {/* Metadata Badges */}
                     <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -334,9 +335,9 @@ export default function StudentRecruitmentDrivesPage() {
                   </div>
 
                   {/* Footer Action Row */}
-                  <div className="pt-3 border-t border-border/60 flex items-center justify-between text-xs">
+                  <div className="pt-3 border-t border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                     <div className="text-muted-foreground text-[11px] flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5 text-muted-foreground/80" />
+                      <Clock className="w-3.5 h-3.5 text-muted-foreground/80 shrink-0" />
                       <span>
                         Deadline:{" "}
                         <strong className="text-foreground font-semibold">
@@ -349,10 +350,11 @@ export default function StudentRecruitmentDrivesPage() {
                       </span>
                     </div>
 
-                    <Link href={`/dashboard/drives/${drive.id}`}>
+                    <Link href={`/dashboard/drives/${drive.id}`} className="w-full sm:w-auto shrink-0">
                       <Button
                         variant={isApplied ? "outline" : "gradient"}
                         size="sm"
+                        className="w-full sm:w-auto h-9"
                         rightIcon={<ChevronRight className="w-3.5 h-3.5" />}
                       >
                         {isApplied ? "View Application" : "Check & Apply"}

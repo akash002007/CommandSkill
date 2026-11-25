@@ -45,8 +45,14 @@ export function RecruiterCareerDNAModal({
     evidences = [],
     featuredProjects = [],
     skillGaps = [],
-    dimensions,
   } = careerDNA;
+
+  const normalizedScore = score ?? (careerDNA as any).overallScore ?? 0;
+  const normalizedSkills = (Array.isArray(topSkills) ? topSkills : [])
+    .map((skill: any) => (typeof skill === "string" ? skill : skill?.name || ""))
+    .filter(Boolean);
+  const normalizedEvidences = Array.isArray(evidences) ? evidences : [];
+  const normalizedGaps = Array.isArray(skillGaps) ? skillGaps : [];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 overflow-y-auto">
@@ -89,7 +95,7 @@ export function RecruiterCareerDNAModal({
             {/* Score */}
             <div className="flex items-center gap-4">
               <div className="w-20 h-20 rounded-full bg-blue-500/10 border-4 border-blue-500 flex flex-col items-center justify-center text-center shrink-0">
-                <span className="text-2xl font-extrabold text-foreground">{score}</span>
+                <span className="text-2xl font-extrabold text-foreground">{normalizedScore}</span>
                 <span className="text-[9px] font-bold text-blue-500 uppercase">/ 100</span>
               </div>
               <div>
@@ -122,14 +128,18 @@ export function RecruiterCareerDNAModal({
             <div className="space-y-1.5 text-xs">
               <span className="text-muted-foreground font-semibold block">Verified Top Skills:</span>
               <div className="flex flex-wrap gap-1">
-                {topSkills.map((skill: string) => (
-                  <span
-                    key={skill}
-                    className="px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 font-semibold text-[11px] border border-blue-500/20"
-                  >
-                    {skill}
-                  </span>
-                ))}
+                {normalizedSkills.length > 0 ? (
+                  normalizedSkills.map((skill: string) => (
+                    <span
+                      key={skill}
+                      className="px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 font-semibold text-[11px] border border-blue-500/20"
+                    >
+                      {skill}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-[11px] text-muted-foreground italic">No verified skills recorded</span>
+                )}
               </div>
             </div>
           </div>
@@ -148,20 +158,20 @@ export function RecruiterCareerDNAModal({
         )}
 
         {/* Physical Evidence Items */}
-        {evidences && evidences.length > 0 && (
+        {normalizedEvidences.length > 0 && (
           <div className="space-y-3">
             <h4 className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
               <FolderGit2 className="w-3.5 h-3.5 text-blue-500" /> Physical Repository Evidence
             </h4>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-56 overflow-y-auto pr-1">
-              {evidences.map((ev: any) => (
-                <div key={ev.id} className="p-3 rounded-xl bg-muted/40 border border-border/40 space-y-1 text-xs">
+              {normalizedEvidences.map((ev: any, idx: number) => (
+                <div key={ev?.id || idx} className="p-3 rounded-xl bg-muted/40 border border-border/40 space-y-1 text-xs">
                   <div className="flex items-center justify-between font-bold text-foreground">
-                    <span className="truncate">{ev.repositoryName}</span>
-                    <span className="text-[10px] text-blue-500 font-semibold">{ev.type}</span>
+                    <span className="truncate">{ev?.repositoryName || "Repository"}</span>
+                    <span className="text-[10px] text-blue-500 font-semibold">{ev?.type || "Evidence"}</span>
                   </div>
-                  <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-2">{ev.reason}</p>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-2">{ev?.reason || ""}</p>
                 </div>
               ))}
             </div>
@@ -169,15 +179,15 @@ export function RecruiterCareerDNAModal({
         )}
 
         {/* Actionable Areas to Improve (Skill Gaps) */}
-        {skillGaps && skillGaps.length > 0 && (
+        {normalizedGaps.length > 0 && (
           <div className="space-y-2">
             <h4 className="text-xs font-bold text-amber-500 uppercase tracking-wider flex items-center gap-1.5">
               <AlertTriangle className="w-3.5 h-3.5" /> Development Growth Opportunities
             </h4>
             <div className="space-y-1.5">
-              {skillGaps.map((gap: string, idx: number) => (
+              {normalizedGaps.map((gap: any, idx: number) => (
                 <div key={idx} className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700 dark:text-amber-300 font-medium">
-                  • {gap}
+                  • {typeof gap === "string" ? gap : gap?.message || gap?.name || String(gap)}
                 </div>
               ))}
             </div>

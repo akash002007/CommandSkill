@@ -721,8 +721,8 @@ export default function CommunitiesPage() {
       >
         {/* Sticky Top Header Bar (Native CSS Sticky at top: 0, full width) */}
         <div className="sticky top-0 z-30 w-full bg-card/95 backdrop-blur-md border-b border-border/80 shadow-xs transition-colors">
-          <div className="w-full px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="w-full px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 basis-[230px]">
               {/* Mobile Drawer Trigger */}
               <button
                 type="button"
@@ -733,15 +733,15 @@ export default function CommunitiesPage() {
                 <Menu className="w-5 h-5" />
               </button>
 
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 shrink-0">
-                <Users2 className="w-5 h-5" />
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 shrink-0">
+                <Users2 className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-lg sm:text-xl font-bold text-foreground tracking-tight truncate">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                  <h1 className="text-base sm:text-xl font-bold text-foreground tracking-tight leading-snug">
                     CommandSkill Communities
                   </h1>
-                  <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-xs font-semibold shrink-0">
+                  <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-[10px] sm:text-xs font-semibold shrink-0">
                     <ShieldCheck className="w-3 h-3 mr-1 text-primary" />
                     Verified Discussions
                   </Badge>
@@ -753,7 +753,7 @@ export default function CommunitiesPage() {
             </div>
 
             {/* Quick Actions */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 ml-auto">
               <Button
                 variant="outline"
                 size="sm"
@@ -778,7 +778,7 @@ export default function CommunitiesPage() {
 
         {/* 3-Column Reddit-Style Container (Responsive CSS Grid, Full Width) */}
         <div className="w-full px-4 sm:px-6 lg:px-8 pt-6">
-          <div className="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_340px] xl:grid-cols-[280px_minmax(0,1fr)_360px] gap-6 items-start w-full">
+          <div className="grid grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_270px] 2xl:grid-cols-[260px_minmax(0,1fr)_340px] gap-6 items-start w-full">
             
             {/* ---------------------------------------------------------------- */}
             {/* LEFT COLUMN: Feeds, My Communities, Topics (Sticky)              */}
@@ -1115,7 +1115,7 @@ export default function CommunitiesPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-3 mt-3 border-t border-border/60 px-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 mt-3 border-t border-border/60 px-1">
                   <button
                     onClick={() => {
                       setNewPostType("PROJECT");
@@ -1160,9 +1160,9 @@ export default function CommunitiesPage() {
               </div>
 
               {/* Feed Control: Sort Tabs & Filters */}
-              <div className="bg-card rounded-2xl border border-border/80 p-2 shadow-xs flex flex-wrap items-center justify-between gap-2">
+              <div className="bg-card rounded-2xl border border-border/80 p-2 shadow-xs flex flex-wrap items-center justify-between gap-2 min-w-0">
                 {/* Sort tabs */}
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1 min-w-0">
                   <button
                     onClick={() => setSortBy("hot")}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
@@ -1233,7 +1233,7 @@ export default function CommunitiesPage() {
               {/* Compact Post Type Filter Row (Compact 36px height, 12px padding, 5px icon gap, 6px button gap) */}
               <div className="w-full max-w-full box-border">
                 {/* Desktop & Tablet Navigation Row (sm and up) */}
-                <div className="hidden sm:flex items-center gap-[6px] w-full max-w-full">
+                <div className="hidden sm:flex flex-wrap items-center gap-[6px] w-full max-w-full min-w-0">
                   {primaryCategories.map((cat) => {
                     const isSelected = selectedPostType === cat.id;
                     const Icon = cat.icon;
@@ -1533,7 +1533,7 @@ export default function CommunitiesPage() {
 
                           {/* Career DNA Skills of Author */}
                           {post.author.careerDNASkills && post.author.careerDNASkills.length > 0 && (
-                            <div className="flex items-center gap-1 mb-2 text-[10px] text-muted-foreground">
+                            <div className="flex flex-wrap items-center gap-1 mb-2 text-[10px] text-muted-foreground min-w-0">
                               <span className="text-muted-foreground font-medium">DNA Skills:</span>
                               {post.author.careerDNASkills.map((skill) => (
                                 <span
@@ -1547,12 +1547,12 @@ export default function CommunitiesPage() {
                           )}
 
                           {/* Post Title */}
-                          <h3 className="text-base font-bold text-foreground tracking-tight leading-snug mb-2 hover:text-primary transition-colors">
+                          <h3 className="text-base font-bold text-foreground tracking-tight leading-snug mb-2 hover:text-primary transition-colors break-words">
                             {post.title}
                           </h3>
 
                           {/* Post Content */}
-                          <div className="text-xs sm:text-sm text-foreground/80 leading-relaxed space-y-2 whitespace-pre-line mb-3 font-normal">
+                          <div className="text-xs sm:text-sm text-foreground/80 leading-relaxed space-y-2 whitespace-pre-line mb-3 font-normal break-words">
                             {post.content}
                           </div>
 
@@ -1560,7 +1560,7 @@ export default function CommunitiesPage() {
                           {post.isVerifiedProject && post.projectDetails && (
                             <div className="bg-gradient-to-r from-purple-500/10 via-indigo-500/5 to-card rounded-xl border border-purple-500/20 p-3 mb-3 shadow-xs">
                               <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2 min-w-0">
                                   <div className="w-6 h-6 rounded-lg bg-purple-600 text-white flex items-center justify-center">
                                     <Code2 className="w-3.5 h-3.5" />
                                   </div>
@@ -1573,7 +1573,7 @@ export default function CommunitiesPage() {
                                   </span>
                                 </div>
 
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2 min-w-0">
                                   {post.projectDetails.repoUrl && (
                                     <a
                                       href={post.projectDetails.repoUrl}
@@ -1608,9 +1608,9 @@ export default function CommunitiesPage() {
                           {post.isVerifiedOpportunity && post.opportunityDetails && (
                             <div className="bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-card rounded-xl border border-emerald-500/20 p-3 mb-3 shadow-xs">
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="space-y-0.5">
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-xs font-bold text-foreground">
+                                <div className="space-y-0.5 min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                    <span className="text-xs font-bold text-foreground break-words">
                                       {post.opportunityDetails.company} — {post.opportunityDetails.role}
                                     </span>
                                     <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
@@ -1618,7 +1618,7 @@ export default function CommunitiesPage() {
                                       Verified Opportunity
                                     </span>
                                   </div>
-                                  <div className="text-[11px] text-muted-foreground flex items-center gap-3">
+                                  <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1">
                                     <span>
                                       Stipend: <strong className="text-foreground">{post.opportunityDetails.stipend}</strong>
                                     </span>
@@ -1655,7 +1655,7 @@ export default function CommunitiesPage() {
                           </div>
 
                           {/* Footer Action Row (Reddit-style) */}
-                          <div className="flex items-center gap-2 pt-2 border-t border-border/60 text-xs text-muted-foreground font-medium">
+                          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-2 border-t border-border/60 text-xs text-muted-foreground font-medium">
                             <button
                               onClick={() =>
                                 setExpandedCommentsPostId(isCommentsOpen ? null : post.id)
@@ -1746,7 +1746,7 @@ export default function CommunitiesPage() {
                                     className="bg-muted/40 rounded-xl p-3 border border-border/60 space-y-1.5"
                                   >
                                     <div className="flex items-center justify-between">
-                                      <div className="flex items-center gap-2">
+                                      <div className="flex flex-wrap items-center gap-2 min-w-0">
                                         <Avatar
                                           src={comment.author.avatar}
                                           name={comment.author.name}
@@ -1941,7 +1941,7 @@ export default function CommunitiesPage() {
             {/* ---------------------------------------------------------------- */}
             {/* RIGHT COLUMN: Community Info, Trending Topics, Rules (Sticky)    */}
             {/* ---------------------------------------------------------------- */}
-            <div className="hidden lg:block w-full space-y-4 lg:sticky lg:top-[calc(var(--communities-header-height,64px)+16px)] lg:self-start z-10 max-h-[calc(100vh-96px)] overflow-y-auto no-scrollbar">
+            <div className="hidden lg:grid lg:col-span-2 lg:grid-cols-2 xl:flex xl:flex-col xl:col-span-1 gap-4 w-full xl:sticky xl:top-[calc(var(--communities-header-height,64px)+16px)] xl:self-start z-10 xl:max-h-[calc(100vh-96px)] xl:overflow-y-auto no-scrollbar">
               
               {/* About Community Card (if active) OR CommandSkill Overview Card */}
               {activeCommunity ? (

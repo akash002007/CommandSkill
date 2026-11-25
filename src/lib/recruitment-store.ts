@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { scheduleDiskPersist } from "@/lib/disk-persist";
 import {
   RecruitmentDrive,
   RecruitmentStage,
@@ -11,12 +12,45 @@ import {
   EligibilityCriteria,
   StageWeights,
   InterviewEvaluation,
+  RecruiterInternship,
+  RecruiterInternshipStatus,
+  RecruiterStudentCandidate,
 } from "@/types";
 import { evaluateCandidateEligibility } from "@/lib/eligibility-engine";
 import { calculateMeritRanking } from "@/lib/merit-engine";
 import { defaultStudentUser } from "@/data/mock-users";
+import {
+  initialMockRecruiterInternships,
+  initialMockRecruiterStudents,
+} from "@/data/mock-recruiter-data";
+import { getAllStudentProfiles, getCareerDNA } from "@/lib/server-store";
+import { getProfileStrength } from "@/lib/profile-strength";
 
 const RECRUITMENT_DB_FILE = path.join(process.cwd(), ".data", "recruitment-store-db.json");
+
+export class StoreUnavailableError extends Error {
+  readonly code = "STORE_UNAVAILABLE";
+  readonly status = 503;
+
+  constructor(message = "Recruitment data store is temporarily unavailable.") {
+    super(message);
+    this.name = "StoreUnavailableError";
+  }
+}
+
+let simulatedStoreFault: Error | null = null;
+
+export function setRecruitmentStoreFaultForTests(err: Error | null): void {
+  simulatedStoreFault = err;
+}
+
+export function assertRecruitmentStoreAvailable(): void {
+  if (simulatedStoreFault) {
+    throw simulatedStoreFault instanceof StoreUnavailableError
+      ? simulatedStoreFault
+      : new StoreUnavailableError(simulatedStoreFault.message);
+  }
+}
 
 interface RecruitmentStoreState {
   drives: Map<string, RecruitmentDrive>;
@@ -26,6 +60,8 @@ interface RecruitmentStoreState {
   interviews: Map<string, CandidateInterviewRecord[]>; // driveId -> interviews
   results: Map<string, RecruitmentResultRecord>; // driveId -> result
   auditLogs: RecruiterAuditLogEntry[];
+  internships?: Map<string, RecruiterInternship>; // id -> internship listing
+  companyShortlists?: Map<string, Set<string>>; // companyId -> Set<studentId>
   // High-performance query indexes
   driveAppIndex?: Map<string, Set<string>>; // driveId -> Set of appIds
   driveStageAppIndex?: Map<string, Set<string>>; // `${driveId}:${stageId}` -> Set of appIds
@@ -770,10 +806,47 @@ function initializeRecruitmentStore(): RecruitmentStoreState {
     interviews,
     results,
     auditLogs,
+    internships: new Map<string, RecruiterInternship>(),
+    companyShortlists: new Map<string, Set<string>>(),
   };
 
+  ensureInternshipsAndShortlists(initialStore);
   loadRecruitmentStoreFromDisk(initialStore);
+  ensureInternshipsAndShortlists(initialStore);
   return initialStore;
+}
+
+function ensureInternshipsAndShortlists(storeObj: RecruitmentStoreState): void {
+  if (!storeObj.internships) {
+    storeObj.internships = new Map<string, RecruiterInternship>();
+  }
+  if (storeObj.internships.size === 0) {
+    const baseTime = Date.UTC(2026, 1, 1, 10, 0, 0);
+    initialMockRecruiterInternships.forEach((item, idx) => {
+      storeObj.internships!.set(item.id, {
+        ...item,
+        companyId: item.companyId || "comp_stripe",
+        companyName: item.companyName || "Stripe",
+        createdBy: item.createdBy || "recruiter_01",
+        createdAt: item.createdAt || new Date(baseTime - idx * 86400000).toISOString(),
+        updatedAt: item.updatedAt || new Date(baseTime - idx * 86400000).toISOString(),
+      });
+    });
+  }
+
+  if (!storeObj.companyShortlists) {
+    storeObj.companyShortlists = new Map<string, Set<string>>();
+  }
+  if (!storeObj.companyShortlists.has("comp_stripe")) {
+    const seededShortlist = new Set<string>();
+    initialMockRecruiterStudents.forEach((s) => {
+      if (s.isShortlisted) {
+        seededShortlist.add(s.id);
+        if (s.id === "cand_1") seededShortlist.add("student_01");
+      }
+    });
+    storeObj.companyShortlists.set("comp_stripe", seededShortlist);
+  }
 }
 
 function loadRecruitmentStoreFromDisk(storeObj: RecruitmentStoreState): void {
@@ -826,32 +899,44 @@ function loadRecruitmentStoreFromDisk(storeObj: RecruitmentStoreState): void {
     if (data.auditLogs && Array.isArray(data.auditLogs)) {
       storeObj.auditLogs = data.auditLogs;
     }
+    if (data.internships && Array.isArray(data.internships)) {
+      if (!storeObj.internships) storeObj.internships = new Map();
+      data.internships.forEach(([id, item]: [string, RecruiterInternship]) => {
+        storeObj.internships!.set(id, {
+          ...item,
+          companyId: item.companyId || "comp_stripe",
+          companyName: item.companyName || "Stripe",
+        });
+      });
+    }
+    if (data.companyShortlists && Array.isArray(data.companyShortlists)) {
+      if (!storeObj.companyShortlists) storeObj.companyShortlists = new Map();
+      data.companyShortlists.forEach(([companyId, ids]: [string, string[]]) => {
+        if (Array.isArray(ids)) {
+          storeObj.companyShortlists!.set(companyId, new Set(ids));
+        }
+      });
+    }
   } catch (err) {
     console.warn("[Recruitment Store] Failed loading from disk:", err);
   }
 }
 
 function persistRecruitmentStoreToDisk(): void {
-  try {
-    const dir = path.dirname(RECRUITMENT_DB_FILE);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-
-    const payload = {
-      drives: Array.from(recruitmentStore.drives.entries()),
-      stages: Array.from(recruitmentStore.stages.entries()),
-      applications: Array.from(recruitmentStore.applications.entries()),
-      assessments: Array.from(recruitmentStore.assessments.entries()),
-      interviews: Array.from(recruitmentStore.interviews.entries()),
-      results: Array.from(recruitmentStore.results.entries()),
-      auditLogs: recruitmentStore.auditLogs,
-    };
-
-    fs.writeFileSync(RECRUITMENT_DB_FILE, JSON.stringify(payload, null, 2), "utf-8");
-  } catch (err) {
-    console.error("[Recruitment Store] Error persisting to disk:", err);
-  }
+  ensureInternshipsAndShortlists(recruitmentStore);
+  scheduleDiskPersist("recruitment", RECRUITMENT_DB_FILE, () => ({
+    drives: Array.from(recruitmentStore.drives.entries()),
+    stages: Array.from(recruitmentStore.stages.entries()),
+    applications: Array.from(recruitmentStore.applications.entries()),
+    assessments: Array.from(recruitmentStore.assessments.entries()),
+    interviews: Array.from(recruitmentStore.interviews.entries()),
+    results: Array.from(recruitmentStore.results.entries()),
+    auditLogs: recruitmentStore.auditLogs,
+    internships: Array.from(recruitmentStore.internships!.entries()),
+    companyShortlists: Array.from(recruitmentStore.companyShortlists!.entries()).map(
+      ([companyId, set]) => [companyId, Array.from(set)]
+    ),
+  }));
 }
 
 export const recruitmentStore: RecruitmentStoreState =
@@ -1028,6 +1113,7 @@ function ensureCalendarSeedRecords(store: RecruitmentStoreState) {
 
 ensureCalendarSeedRecords(recruitmentStore);
 ensureApplicationIndexes(recruitmentStore);
+ensureInternshipsAndShortlists(recruitmentStore);
 
 if (process.env.NODE_ENV !== "production") {
   globalThis.__COMMANDSKILL_RECRUITMENT_STORE__ = recruitmentStore;
@@ -1037,21 +1123,54 @@ if (process.env.NODE_ENV !== "production") {
 // Public Recruitment Store Accessors & Mutators
 // ============================================================================
 
-export function getRecruitmentDrives(): RecruitmentDrive[] {
-  // Synchronize counts
-  const allDrives = Array.from(recruitmentStore.drives.values());
-  allDrives.forEach((d) => {
-    const driveApps = Array.from(recruitmentStore.applications.values()).filter(
-      (a) => a.driveId === d.id
-    );
-    d.applicantsCount = driveApps.length;
-    d.eligibleCount = driveApps.filter((a) => a.eligibility?.status === "ELIGIBLE").length;
-    d.shortlistedCount = driveApps.filter(
-      (a) => a.status === "SHORTLISTED" || a.status === "IN_SELECTION" || a.status === "SELECTED"
-    ).length;
-    d.interviewsCount = (recruitmentStore.interviews.get(d.id) || []).length;
-    d.selectedCount = driveApps.filter((a) => a.status === "SELECTED").length;
+export function resolveDriveCompanyId(drive?: RecruitmentDrive | null): string {
+  if (!drive) return "comp_stripe";
+  if (drive.companyId) return drive.companyId;
+  const company = (drive.company || "").trim().toLowerCase();
+  if (company === "stripe") return "comp_stripe";
+  if (company === "openai") return "comp_openai";
+  return company ? `comp_${company.replace(/[^a-z0-9]+/g, "_")}` : "comp_stripe";
+}
+
+export function getRecruitmentDrives(filters?: { companyId?: string }): RecruitmentDrive[] {
+  assertRecruitmentStoreAvailable();
+
+  // Synchronize counts in a single O(A) pass rather than O(D * A)
+  const countsByDrive = new Map<
+    string,
+    { applicants: number; eligible: number; shortlisted: number; selected: number }
+  >();
+  recruitmentStore.applications.forEach((a) => {
+    if (!a.driveId) return;
+    let bucket = countsByDrive.get(a.driveId);
+    if (!bucket) {
+      bucket = { applicants: 0, eligible: 0, shortlisted: 0, selected: 0 };
+      countsByDrive.set(a.driveId, bucket);
+    }
+    bucket.applicants++;
+    if (a.eligibility?.status === "ELIGIBLE") bucket.eligible++;
+    if (
+      a.status === "SHORTLISTED" ||
+      a.status === "IN_SELECTION" ||
+      a.status === "SELECTED"
+    ) {
+      bucket.shortlisted++;
+    }
+    if (a.status === "SELECTED") bucket.selected++;
   });
+
+  let allDrives = Array.from(recruitmentStore.drives.values());
+  if (filters?.companyId) {
+    allDrives = allDrives.filter((d) => resolveDriveCompanyId(d) === filters.companyId);
+  }
+  for (const d of allDrives) {
+    const bucket = countsByDrive.get(d.id);
+    d.applicantsCount = bucket?.applicants ?? 0;
+    d.eligibleCount = bucket?.eligible ?? 0;
+    d.shortlistedCount = bucket?.shortlisted ?? 0;
+    d.interviewsCount = (recruitmentStore.interviews.get(d.id) || []).length;
+    d.selectedCount = bucket?.selected ?? 0;
+  }
   return allDrives.sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
@@ -1099,6 +1218,7 @@ export function saveStagesForDrive(driveId: string, stages: RecruitmentStage[]):
 }
 
 export interface GetApplicationsOptions {
+  companyId?: string;
   driveId?: string;
   stageId?: string;
   status?: string;
@@ -1187,11 +1307,13 @@ export function getDriveStageCounts(driveId: string): Record<string, number> {
 }
 
 export function getPaginatedApplications(options: GetApplicationsOptions = {}): PaginatedApplicationsResult {
+  assertRecruitmentStoreAvailable();
   if (!recruitmentStore.driveAppIndex) {
     ensureApplicationIndexes();
   }
 
   const {
+    companyId,
     driveId,
     stageId,
     status,
@@ -1241,6 +1363,12 @@ export function getPaginatedApplications(options: GetApplicationsOptions = {}): 
   }
 
   // Filter criteria
+  if (companyId) {
+    candidatePool = candidatePool.filter((a) => {
+      const drive = a.driveId ? recruitmentStore.drives.get(a.driveId) : null;
+      return resolveDriveCompanyId(drive) === companyId;
+    });
+  }
   if (status && status !== "all") {
     candidatePool = candidatePool.filter((a) => a.status === status);
   }
@@ -1294,6 +1422,7 @@ export function getPaginatedApplications(options: GetApplicationsOptions = {}): 
 }
 
 export function getApplications(filters?: {
+  companyId?: string;
   driveId?: string;
   status?: string;
   eligibilityStatus?: string;
@@ -1653,12 +1782,19 @@ export function saveAssessmentRecord(record: CandidateAssessmentRecord): Candida
   return record;
 }
 
-export function getInterviews(driveId?: string, status?: string): CandidateInterviewRecord[] {
+export function getInterviews(driveId?: string, status?: string, companyId?: string): CandidateInterviewRecord[] {
+  assertRecruitmentStoreAvailable();
   let list: CandidateInterviewRecord[] = [];
   if (driveId && driveId !== "all") {
     list = recruitmentStore.interviews.get(driveId) || [];
   } else {
     recruitmentStore.interviews.forEach((items) => list.push(...items));
+  }
+  if (companyId) {
+    list = list.filter((i) => {
+      const drive = i.driveId ? recruitmentStore.drives.get(i.driveId) : null;
+      return resolveDriveCompanyId(drive) === companyId;
+    });
   }
   if (status && status !== "all") {
     list = list.filter((i) => i.status === status);
@@ -1883,18 +2019,28 @@ export function logRecruiterAction(
   return fullEntry;
 }
 
-export function getRecruiterAuditLogs(driveId?: string, limit = 100): RecruiterAuditLogEntry[] {
+export function getRecruiterAuditLogs(driveId?: string, limit = 100, companyId?: string): RecruiterAuditLogEntry[] {
+  assertRecruitmentStoreAvailable();
   let logs = recruitmentStore.auditLogs;
+  if (companyId) {
+    logs = logs.filter((l) => {
+      if (!l.driveId) return true;
+      const drive = recruitmentStore.drives.get(l.driveId);
+      return resolveDriveCompanyId(drive) === companyId;
+    });
+  }
   if (driveId && driveId !== "all") {
     logs = logs.filter((l) => l.driveId === driveId);
   }
   return logs.slice(0, limit);
 }
 
-export function getRecruiterOverviewMetrics() {
-  const drives = getRecruitmentDrives();
-  const applications = getApplications();
-  const allInterviews = getInterviews();
+export function getRecruiterOverviewMetrics(companyId?: string) {
+  assertRecruitmentStoreAvailable();
+  const drives = getRecruitmentDrives(companyId ? { companyId } : undefined);
+  const applications = getApplications(companyId ? { companyId } : undefined);
+  const allInterviews = getInterviews(undefined, undefined, companyId);
+  const recentAuditLogs = getRecruiterAuditLogs(undefined, 6, companyId);
 
   const activeDrives = drives.filter(
     (d) =>
@@ -1930,7 +2076,7 @@ export function getRecruiterOverviewMetrics() {
         return a.time.localeCompare(b.time);
       })
       .slice(0, 5),
-    recentAuditLogs: recruitmentStore.auditLogs.slice(0, 6),
+    recentAuditLogs,
   };
 }
 
@@ -2270,3 +2416,836 @@ export function submitStudentApplication(params: {
   return { success: true, application: newApp, status: 201 };
 }
 
+
+// ============================================================================
+// Recruiter Internships & Unified Student Talent Directory APIs
+// ============================================================================
+
+export type NormalizedRecruiterStudent = RecruiterStudentCandidate & {
+  email?: string;
+  careerDNA?: {
+    score: number;
+    overallScore?: number;
+    rating: string;
+    confidence: number;
+    primaryStrength: string;
+    topSkills: string[];
+    projectsAnalyzed: number;
+    verified: boolean;
+    lastAnalyzedAt?: string;
+    summary?: string;
+    evidences?: Array<{
+      id?: string;
+      repositoryName?: string;
+      type?: string;
+      reason?: string;
+      skill?: string;
+    }>;
+    skillGaps?: string[];
+    dimensions?: {
+      architecture?: number;
+      codeQuality?: number;
+      problemSolving?: number;
+      technicalBreadth?: number;
+      consistency?: number;
+    };
+  };
+};
+
+function safeStringArray(val: unknown): string[] {
+  if (!Array.isArray(val)) return [];
+  return val
+    .map((item) => {
+      if (typeof item === "string") return item.trim();
+      if (item && typeof item === "object" && typeof (item as any).name === "string") {
+        return (item as any).name.trim();
+      }
+      return "";
+    })
+    .filter(Boolean);
+}
+
+export function normalizeRecruiterInternship(raw: any): RecruiterInternship {
+  const workTypeRaw = typeof raw?.workType === "string" ? raw.workType : "Hybrid";
+  const workType: RecruiterInternship["workType"] =
+    workTypeRaw === "Remote" || workTypeRaw === "Onsite" ? workTypeRaw : "Hybrid";
+
+  const statusRaw = typeof raw?.status === "string" ? raw.status : "Active";
+  const status: RecruiterInternshipStatus =
+    statusRaw === "Paused" || statusRaw === "Closed" ? statusRaw : "Active";
+
+  return {
+    id: String(raw?.id || `rec_intern_${Date.now()}`),
+    title: typeof raw?.title === "string" && raw.title.trim() ? raw.title.trim() : "Untitled Role",
+    department:
+      typeof raw?.department === "string" && raw.department.trim()
+        ? raw.department.trim()
+        : "Engineering",
+    location:
+      typeof raw?.location === "string" && raw.location.trim()
+        ? raw.location.trim()
+        : "Remote",
+    workType,
+    internshipType:
+      typeof raw?.internshipType === "string" && raw.internshipType.trim()
+        ? raw.internshipType.trim()
+        : "Summer 2026",
+    stipend:
+      typeof raw?.stipend === "string" && raw.stipend.trim()
+        ? raw.stipend.trim()
+        : "Competitive",
+    duration:
+      typeof raw?.duration === "string" && raw.duration.trim()
+        ? raw.duration.trim()
+        : "12 Weeks",
+    deadline:
+      typeof raw?.deadline === "string" && raw.deadline.trim()
+        ? raw.deadline.trim()
+        : "Open Until Filled",
+    postedDate:
+      typeof raw?.postedDate === "string" && raw.postedDate.trim()
+        ? raw.postedDate.trim()
+        : new Date().toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          }),
+    status,
+    applicationsCount: Number.isFinite(Number(raw?.applicationsCount))
+      ? Number(raw.applicationsCount)
+      : 0,
+    shortlistedCount: Number.isFinite(Number(raw?.shortlistedCount))
+      ? Number(raw.shortlistedCount)
+      : 0,
+    viewsCount: Number.isFinite(Number(raw?.viewsCount)) ? Number(raw.viewsCount) : 0,
+    openingsCount:
+      Number.isFinite(Number(raw?.openingsCount)) && Number(raw.openingsCount) > 0
+        ? Number(raw.openingsCount)
+        : 1,
+    description: typeof raw?.description === "string" ? raw.description : "",
+    responsibilities: Array.isArray(raw?.responsibilities)
+      ? raw.responsibilities.filter((r: unknown) => typeof r === "string" && r.trim())
+      : [],
+    requiredSkills: safeStringArray(raw?.requiredSkills),
+    degreeRequirements:
+      typeof raw?.degreeRequirements === "string" || Array.isArray(raw?.degreeRequirements)
+        ? raw.degreeRequirements
+        : "All Degree Programs",
+    branchRequirements:
+      typeof raw?.branchRequirements === "string" || Array.isArray(raw?.branchRequirements)
+        ? raw.branchRequirements
+        : "All Eligible Majors",
+    degreeLevels: Array.isArray(raw?.degreeLevels) ? safeStringArray(raw.degreeLevels) : undefined,
+    eligibleBranches: Array.isArray(raw?.eligibleBranches)
+      ? safeStringArray(raw.eligibleBranches)
+      : undefined,
+    minCgpa:
+      raw?.minCgpa !== undefined && raw?.minCgpa !== null && String(raw.minCgpa).trim()
+        ? String(raw.minCgpa)
+        : "None",
+    gradYearRequirements: Array.isArray(raw?.gradYearRequirements)
+      ? raw.gradYearRequirements
+          .map((y: unknown) => Number(y))
+          .filter((y: number) => Number.isFinite(y))
+      : [2026, 2027],
+    experienceRequirements:
+      typeof raw?.experienceRequirements === "string" ? raw.experienceRequirements : undefined,
+    companyId: typeof raw?.companyId === "string" ? raw.companyId : "comp_stripe",
+    companyName: typeof raw?.companyName === "string" ? raw.companyName : "Stripe",
+    createdBy: typeof raw?.createdBy === "string" ? raw.createdBy : undefined,
+    createdAt: typeof raw?.createdAt === "string" ? raw.createdAt : undefined,
+    updatedAt: typeof raw?.updatedAt === "string" ? raw.updatedAt : undefined,
+  };
+}
+
+export interface QueryRecruiterInternshipsOptions {
+  companyId?: string;
+  includeAllCompanies?: boolean;
+  status?: string;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+  _overrideItems?: RecruiterInternship[];
+}
+
+export interface QueryRecruiterInternshipsResult {
+  internships: RecruiterInternship[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  statusCounts: {
+    all: number;
+    Active: number;
+    Paused: number;
+    Closed: number;
+  };
+}
+
+export function queryRecruiterInternships(
+  options: QueryRecruiterInternshipsOptions = {}
+): QueryRecruiterInternshipsResult {
+  assertRecruitmentStoreAvailable();
+  ensureInternshipsAndShortlists(recruitmentStore);
+
+  const rawPool =
+    options._overrideItems !== undefined
+      ? options._overrideItems
+      : Array.from(recruitmentStore.internships!.values());
+
+  let scopedPool = rawPool.map(normalizeRecruiterInternship);
+
+  if (!options.includeAllCompanies) {
+    if (!options.companyId) {
+      scopedPool = [];
+    } else {
+      scopedPool = scopedPool.filter(
+        (item) => (item.companyId || "comp_stripe") === options.companyId
+      );
+    }
+  }
+
+  const statusCounts = {
+    all: scopedPool.length,
+    Active: 0,
+    Paused: 0,
+    Closed: 0,
+  };
+  for (const item of scopedPool) {
+    if (item.status === "Active") statusCounts.Active += 1;
+    else if (item.status === "Paused") statusCounts.Paused += 1;
+    else if (item.status === "Closed") statusCounts.Closed += 1;
+  }
+
+  let filtered = scopedPool;
+  const normStatus = (options.status || "all").trim().toLowerCase();
+  if (normStatus && normStatus !== "all") {
+    filtered = filtered.filter((item) => item.status.toLowerCase() === normStatus);
+  }
+
+  const q = (options.search || "").trim().toLowerCase();
+  if (q) {
+    filtered = filtered.filter(
+      (item) =>
+        item.title.toLowerCase().includes(q) ||
+        item.department.toLowerCase().includes(q) ||
+        item.location.toLowerCase().includes(q) ||
+        item.requiredSkills.some((s) => s.toLowerCase().includes(q))
+    );
+  }
+
+  filtered.sort((a, b) => {
+    const tA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const tB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    return tB - tA;
+  });
+
+  const page = Math.max(1, Number.isFinite(Number(options.page)) ? Math.floor(Number(options.page)) : 1);
+  const rawPageSize = Number.isFinite(Number(options.pageSize)) ? Math.floor(Number(options.pageSize)) : 20;
+  const pageSize = Math.min(100, Math.max(1, rawPageSize || 20));
+  const totalCount = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const offset = (safePage - 1) * pageSize;
+
+  return {
+    internships: filtered.slice(offset, offset + pageSize),
+    totalCount,
+    page: safePage,
+    pageSize,
+    totalPages,
+    statusCounts,
+  };
+}
+
+export function getRecruiterInternshipById(id: string): RecruiterInternship | null {
+  assertRecruitmentStoreAvailable();
+  ensureInternshipsAndShortlists(recruitmentStore);
+  const raw = recruitmentStore.internships!.get(id);
+  return raw ? normalizeRecruiterInternship(raw) : null;
+}
+
+export function createRecruiterInternshipRecord(
+  input: Partial<RecruiterInternship> & { title: string },
+  actor: { userId: string; userName?: string; companyId?: string; companyName?: string }
+): RecruiterInternship {
+  assertRecruitmentStoreAvailable();
+  ensureInternshipsAndShortlists(recruitmentStore);
+
+  const nowIso = new Date().toISOString();
+  const id =
+    input.id && typeof input.id === "string" && input.id.trim()
+      ? input.id.trim()
+      : `rec_intern_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
+  const record = normalizeRecruiterInternship({
+    ...input,
+    id,
+    status: input.status || "Active",
+    applicationsCount: 0,
+    shortlistedCount: 0,
+    viewsCount: 1,
+    postedDate:
+      input.postedDate ||
+      new Date().toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      }),
+    companyId: actor.companyId || input.companyId || "comp_stripe",
+    companyName: actor.companyName || input.companyName || "Stripe",
+    createdBy: actor.userId,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  });
+
+  recruitmentStore.internships!.set(record.id, record);
+  logRecruiterAction({
+    actorId: actor.userId,
+    actorName: actor.userName || "Recruiter",
+    actorRole: "RECRUITER",
+    action: "INTERNSHIP_CREATED",
+    targetType: "INTERNSHIP",
+    targetId: record.id,
+    targetName: record.title,
+    newState: record.status,
+    details: `Published internship "${record.title}" (${record.department}, ${record.location}).`,
+  });
+  persistRecruitmentStoreToDisk();
+
+  return record;
+}
+
+export function updateRecruiterInternshipRecord(
+  id: string,
+  updates: Partial<RecruiterInternship>,
+  actor?: { userId?: string; userName?: string }
+): RecruiterInternship | null {
+  assertRecruitmentStoreAvailable();
+  ensureInternshipsAndShortlists(recruitmentStore);
+
+  const existing = recruitmentStore.internships!.get(id);
+  if (!existing) return null;
+
+  const prevStatus = existing.status;
+  const allowlistedUpdates: Partial<RecruiterInternship> = {};
+  const allowedKeys: Array<keyof RecruiterInternship> = [
+    "title",
+    "department",
+    "location",
+    "workType",
+    "internshipType",
+    "stipend",
+    "duration",
+    "deadline",
+    "openingsCount",
+    "description",
+    "responsibilities",
+    "requiredSkills",
+    "degreeRequirements",
+    "branchRequirements",
+    "degreeLevels",
+    "eligibleBranches",
+    "minCgpa",
+    "gradYearRequirements",
+    "experienceRequirements",
+    "status",
+  ];
+
+  for (const key of allowedKeys) {
+    if (updates[key] !== undefined) {
+      (allowlistedUpdates as any)[key] = updates[key];
+    }
+  }
+
+  const updated = normalizeRecruiterInternship({
+    ...existing,
+    ...allowlistedUpdates,
+    id: existing.id,
+    companyId: existing.companyId || "comp_stripe",
+    createdBy: existing.createdBy,
+    createdAt: existing.createdAt,
+    updatedAt: new Date().toISOString(),
+  });
+
+  recruitmentStore.internships!.set(id, updated);
+  logRecruiterAction({
+    actorId: actor?.userId || "recruiter_01",
+    actorName: actor?.userName || "Recruiter",
+    actorRole: "RECRUITER",
+    action:
+      updates.status && updates.status !== prevStatus
+        ? `INTERNSHIP_STATUS_${String(updates.status).toUpperCase()}`
+        : "INTERNSHIP_UPDATED",
+    targetType: "INTERNSHIP",
+    targetId: updated.id,
+    targetName: updated.title,
+    previousState: prevStatus,
+    newState: updated.status,
+    details: `Updated internship "${updated.title}" (status: ${updated.status}).`,
+  });
+  persistRecruitmentStoreToDisk();
+
+  return updated;
+}
+
+function parseNumericCgpa(cgpa: unknown): number | null {
+  if (typeof cgpa === "number" && Number.isFinite(cgpa)) return cgpa;
+  if (typeof cgpa !== "string") return null;
+  const head = cgpa.split("/")[0]?.trim();
+  if (!head) return null;
+  const parsed = Number.parseFloat(head);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function scoreToRating(score: number): string {
+  if (score >= 90) return "Exceptional";
+  if (score >= 80) return "Strong";
+  if (score >= 70) return "Good";
+  if (score >= 60) return "Developing";
+  return "Needs Improvement";
+}
+
+function formatCareerDNA(rawDna: any): NormalizedRecruiterStudent["careerDNA"] | undefined {
+  if (!rawDna || typeof rawDna !== "object") return undefined;
+  const score = Number.isFinite(Number(rawDna.score ?? rawDna.overallScore))
+    ? Number(rawDna.score ?? rawDna.overallScore)
+    : 0;
+  if (score <= 0 && !rawDna.summary && !rawDna.topSkills) return undefined;
+
+  const rawDims = rawDna.dimensions || {};
+  const dims =
+    rawDims && typeof rawDims === "object"
+      ? {
+          architecture: rawDims.architecture ?? rawDims.technicalDepth ?? score,
+          codeQuality: rawDims.codeQuality ?? rawDims.engineeringQuality ?? score,
+          problemSolving: rawDims.problemSolving ?? score,
+          technicalBreadth: rawDims.technicalBreadth ?? score,
+          consistency: rawDims.consistency ?? score,
+        }
+      : undefined;
+
+  return {
+    score,
+    overallScore: score,
+    rating:
+      typeof rawDna.rating === "string" && rawDna.rating.trim()
+        ? rawDna.rating
+        : scoreToRating(score),
+    confidence: Number.isFinite(Number(rawDna.confidence ?? rawDna.analysisConfidence))
+      ? Number(rawDna.confidence ?? rawDna.analysisConfidence)
+      : 85,
+    primaryStrength:
+      typeof rawDna.primaryStrength === "string" && rawDna.primaryStrength.trim()
+        ? rawDna.primaryStrength
+        : Array.isArray(rawDna.potentialCareerDirections) && rawDna.potentialCareerDirections[0]
+        ? String(rawDna.potentialCareerDirections[0])
+        : "Software Engineering",
+    topSkills: safeStringArray(rawDna.topSkills),
+    projectsAnalyzed: Number.isFinite(
+      Number(rawDna.projectsAnalyzed ?? rawDna.githubStats?.totalRepos)
+    )
+      ? Number(rawDna.projectsAnalyzed ?? rawDna.githubStats?.totalRepos)
+      : 0,
+    verified: Boolean(rawDna.verified),
+    lastAnalyzedAt:
+      typeof rawDna.lastAnalyzedAt === "string"
+        ? rawDna.lastAnalyzedAt
+        : typeof rawDna.updatedAt === "string"
+        ? rawDna.updatedAt
+        : undefined,
+    summary: typeof rawDna.summary === "string" ? rawDna.summary : undefined,
+    evidences: Array.isArray(rawDna.evidences) ? rawDna.evidences.slice(0, 6) : [],
+    skillGaps: Array.isArray(rawDna.skillGaps) ? safeStringArray(rawDna.skillGaps) : [],
+    dimensions: dims,
+  };
+}
+
+export function normalizeStudentCandidate(
+  raw: any,
+  shortlistedSet: Set<string>
+): NormalizedRecruiterStudent {
+  const id = String(raw?.id || `cand_${Date.now()}`);
+  const skills = safeStringArray(raw?.skills);
+  const projects = Array.isArray(raw?.projects)
+    ? raw.projects.map((p: any, idx: number) => ({
+        id: String(p?.id || `proj_${id}_${idx}`),
+        title:
+          typeof p?.title === "string" && p.title.trim() ? p.title.trim() : "Untitled Project",
+        description: typeof p?.description === "string" ? p.description : "",
+        technologies: safeStringArray(p?.technologies),
+        tools: Array.isArray(p?.tools) ? safeStringArray(p.tools) : undefined,
+        githubUrl: typeof p?.githubUrl === "string" ? p.githubUrl : undefined,
+        liveUrl: typeof p?.liveUrl === "string" ? p.liveUrl : undefined,
+        documentUrl: typeof p?.documentUrl === "string" ? p.documentUrl : undefined,
+        date: typeof p?.date === "string" ? p.date : "",
+        type: (typeof p?.type === "string" && p.type ? p.type : "Personal") as any,
+        featured: Boolean(p?.featured),
+      }))
+    : [];
+
+  const certifications = Array.isArray(raw?.certifications) ? raw.certifications : [];
+  const gradYear = Number(raw?.graduationYear);
+  const safeBase = {
+    id,
+    name:
+      typeof raw?.name === "string" && raw.name.trim() ? raw.name.trim() : "Student Candidate",
+    email: typeof raw?.email === "string" ? raw.email : undefined,
+    avatar: typeof raw?.avatar === "string" ? raw.avatar : "",
+    university:
+      typeof raw?.university === "string" && raw.university.trim()
+        ? raw.university.trim()
+        : "University Not Specified",
+    degree:
+      typeof raw?.degree === "string" && raw.degree.trim() ? raw.degree.trim() : "Undergraduate",
+    branch: typeof raw?.branch === "string" ? raw.branch : "",
+    academicStream: typeof raw?.academicStream === "string" ? raw.academicStream : undefined,
+    specialization: typeof raw?.specialization === "string" ? raw.specialization : undefined,
+    graduationYear: Number.isFinite(gradYear) && gradYear > 1900 ? gradYear : 2026,
+    cgpa:
+      raw?.cgpa !== undefined && raw?.cgpa !== null && String(raw.cgpa).trim()
+        ? String(raw.cgpa)
+        : "N/A",
+    location:
+      typeof raw?.location === "string" && raw.location.trim()
+        ? raw.location.trim()
+        : "Location Not Specified",
+    skills,
+    status:
+      typeof raw?.status === "string" && raw.status.trim()
+        ? raw.status.trim()
+        : "Open to Internships",
+    bio: typeof raw?.bio === "string" ? raw.bio : "",
+    isShortlisted: shortlistedSet.has(id) || Boolean(raw?.isShortlisted),
+    projects,
+    certifications,
+    resumeUrl:
+      typeof raw?.resumeUrl === "string"
+        ? raw.resumeUrl
+        : typeof raw?.resume?.url === "string"
+        ? raw.resume.url
+        : undefined,
+    githubUrl:
+      typeof raw?.githubUrl === "string"
+        ? raw.githubUrl
+        : typeof raw?.socialLinks?.github === "string"
+        ? raw.socialLinks.github
+        : undefined,
+    linkedinUrl:
+      typeof raw?.linkedinUrl === "string"
+        ? raw.linkedinUrl
+        : typeof raw?.socialLinks?.linkedin === "string"
+        ? raw.socialLinks.linkedin
+        : undefined,
+    portfolioUrl:
+      typeof raw?.portfolioUrl === "string"
+        ? raw.portfolioUrl
+        : typeof raw?.socialLinks?.portfolio === "string"
+        ? raw.socialLinks.portfolio
+        : undefined,
+    behanceUrl:
+      typeof raw?.behanceUrl === "string"
+        ? raw.behanceUrl
+        : typeof raw?.socialLinks?.behance === "string"
+        ? raw.socialLinks.behance
+        : undefined,
+    researchGateUrl:
+      typeof raw?.researchGateUrl === "string"
+        ? raw.researchGateUrl
+        : typeof raw?.socialLinks?.researchgate === "string"
+        ? raw.socialLinks.researchgate
+        : undefined,
+    ssrnUrl:
+      typeof raw?.ssrnUrl === "string"
+        ? raw.ssrnUrl
+        : typeof raw?.socialLinks?.ssrn === "string"
+        ? raw.socialLinks.ssrn
+        : undefined,
+  };
+
+  let profileCompletion = Number(raw?.profileCompletion);
+  if (!Number.isFinite(profileCompletion)) {
+    try {
+      profileCompletion = getProfileStrength(safeBase);
+    } catch {
+      profileCompletion = 50;
+    }
+  }
+
+  return {
+    ...safeBase,
+    profileCompletion,
+    careerDNA: formatCareerDNA(raw?.careerDNA),
+  };
+}
+
+function getCompanyShortlistSet(companyId?: string): Set<string> {
+  ensureInternshipsAndShortlists(recruitmentStore);
+  const key = companyId || "comp_stripe";
+  let set = recruitmentStore.companyShortlists!.get(key);
+  if (!set) {
+    set = new Set<string>();
+    recruitmentStore.companyShortlists!.set(key, set);
+  }
+  return set;
+}
+
+function buildUnifiedStudentDirectory(
+  companyId?: string,
+  overrideStudents?: any[]
+): NormalizedRecruiterStudent[] {
+  const shortlistedSet = getCompanyShortlistSet(companyId);
+
+  if (overrideStudents !== undefined) {
+    return overrideStudents.map((raw) => {
+      const normalized = normalizeStudentCandidate(raw, shortlistedSet);
+      // In isolated test overrides, respect only explicit company shortlist or explicit flag when no companyId
+      if (companyId) {
+        normalized.isShortlisted = shortlistedSet.has(normalized.id);
+      }
+      return normalized;
+    });
+  }
+
+  const byId = new Map<string, any>();
+  const nameUniToId = new Map<string, string>();
+
+  // Seed mock directory first
+  for (const mockCand of initialMockRecruiterStudents) {
+    byId.set(mockCand.id, { ...mockCand });
+    const dedupeKey = `${mockCand.name.trim().toLowerCase()}::${mockCand.university
+      .trim()
+      .toLowerCase()}`;
+    nameUniToId.set(dedupeKey, mockCand.id);
+  }
+
+  // Merge live ServerStore student profiles (avoid duplicating Alex Rivera student_01 / cand_1)
+  try {
+    const serverProfiles = getAllStudentProfiles();
+    for (const sp of serverProfiles) {
+      if (!sp || !sp.id) continue;
+      const dedupeKey = `${(sp.name || "").trim().toLowerCase()}::${(sp.university || "")
+        .trim()
+        .toLowerCase()}`;
+      const existingId = byId.has(sp.id) ? sp.id : nameUniToId.get(dedupeKey);
+      const serverDna = getCareerDNA(sp.id);
+
+      if (existingId) {
+        const existing = byId.get(existingId);
+        byId.set(existingId, {
+          ...existing,
+          ...sp,
+          id: existingId,
+          careerDNA: existing?.careerDNA || serverDna,
+          isShortlisted: shortlistedSet.has(existingId) || shortlistedSet.has(sp.id),
+        });
+      } else {
+        byId.set(sp.id, {
+          ...sp,
+          careerDNA: serverDna || (sp as any).careerDNA,
+          isShortlisted: shortlistedSet.has(sp.id),
+        });
+      }
+    }
+  } catch (err) {
+    console.warn("[Recruitment Store] Unable to merge ServerStore student profiles:", err);
+  }
+
+  const result: NormalizedRecruiterStudent[] = [];
+  byId.forEach((raw) => {
+    const normalized = normalizeStudentCandidate(raw, shortlistedSet);
+    normalized.isShortlisted = shortlistedSet.has(normalized.id);
+    result.push(normalized);
+  });
+
+  return result;
+}
+
+export interface QueryRecruiterStudentsOptions {
+  companyId?: string;
+  tab?: "discovery" | "shortlisted";
+  search?: string;
+  stream?: string;
+  university?: string;
+  skill?: string;
+  gradYear?: string;
+  minCgpa?: string;
+  careerDna?: string;
+  sortBy?: string;
+  page?: number;
+  pageSize?: number;
+  _overrideStudents?: any[];
+}
+
+export interface QueryRecruiterStudentsResult {
+  students: NormalizedRecruiterStudent[];
+  totalCount: number;
+  totalDiscoveryCount: number;
+  shortlistedCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  facets: {
+    skills: string[];
+    universities: string[];
+    streams: string[];
+  };
+}
+
+export function queryRecruiterStudents(
+  options: QueryRecruiterStudentsOptions = {}
+): QueryRecruiterStudentsResult {
+  assertRecruitmentStoreAvailable();
+  ensureInternshipsAndShortlists(recruitmentStore);
+
+  const directory = buildUnifiedStudentDirectory(options.companyId, options._overrideStudents);
+
+  const skillSet = new Set<string>();
+  const uniSet = new Set<string>();
+  const streamSet = new Set<string>();
+  let shortlistedCount = 0;
+
+  for (const s of directory) {
+    if (s.isShortlisted) shortlistedCount += 1;
+    if (s.university) uniSet.add(s.university);
+    if (s.academicStream) streamSet.add(s.academicStream);
+    for (const sk of s.skills) {
+      skillSet.add(sk);
+    }
+  }
+
+  const tab = options.tab === "shortlisted" ? "shortlisted" : "discovery";
+  const q = (options.search || "").trim().toLowerCase();
+  const streamFilter = (options.stream || "all").trim();
+  const universityFilter = (options.university || "all").trim();
+  const skillFilter = (options.skill || "all").trim();
+  const gradYearFilter = (options.gradYear || "all").trim();
+  const minCgpaVal =
+    options.minCgpa && options.minCgpa !== "all" ? Number.parseFloat(options.minCgpa) : null;
+  const careerDnaFilter = (options.careerDna || "all").trim();
+  const sortBy = (options.sortBy || "recommended").trim();
+
+  let filtered = directory.filter((student) => {
+    if (tab === "shortlisted" && !student.isShortlisted) return false;
+
+    if (q) {
+      const hit =
+        student.name.toLowerCase().includes(q) ||
+        student.university.toLowerCase().includes(q) ||
+        student.skills.some((sk) => sk.toLowerCase().includes(q)) ||
+        (student.specialization || "").toLowerCase().includes(q) ||
+        (student.academicStream || "").toLowerCase().includes(q) ||
+        student.bio.toLowerCase().includes(q);
+      if (!hit) return false;
+    }
+
+    if (streamFilter !== "all" && student.academicStream !== streamFilter) return false;
+    if (universityFilter !== "all" && student.university !== universityFilter) return false;
+    if (skillFilter !== "all" && !student.skills.includes(skillFilter)) return false;
+    if (gradYearFilter !== "all" && String(student.graduationYear) !== gradYearFilter) return false;
+
+    if (minCgpaVal !== null && Number.isFinite(minCgpaVal)) {
+      const parsedCgpa = parseNumericCgpa(student.cgpa);
+      if (parsedCgpa === null || parsedCgpa < minCgpaVal) return false;
+    }
+
+    if (careerDnaFilter !== "all") {
+      const dnaScore = student.careerDNA?.score;
+      if (careerDnaFilter === "90" && !(dnaScore !== undefined && dnaScore >= 90)) return false;
+      if (careerDnaFilter === "80" && !(dnaScore !== undefined && dnaScore >= 80)) return false;
+      if (careerDnaFilter === "70" && !(dnaScore !== undefined && dnaScore >= 70)) return false;
+      if (careerDnaFilter === "60" && !(dnaScore !== undefined && dnaScore >= 60)) return false;
+      if (careerDnaFilter === "below60" && !(dnaScore !== undefined && dnaScore < 60)) return false;
+    }
+
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    const aScore = a.careerDNA?.score ?? -1;
+    const bScore = b.careerDNA?.score ?? -1;
+
+    if (sortBy === "dna_high") return bScore - aScore;
+    if (sortBy === "dna_low") {
+      if (aScore === -1 && bScore !== -1) return 1;
+      if (bScore === -1 && aScore !== -1) return -1;
+      return aScore - bScore;
+    }
+    if (sortBy === "profile_strength") {
+      return (b.profileCompletion || 0) - (a.profileCompletion || 0);
+    }
+    return bScore * 2 + b.skills.length * 5 - (aScore * 2 + a.skills.length * 5);
+  });
+
+  const page = Math.max(1, Number.isFinite(Number(options.page)) ? Math.floor(Number(options.page)) : 1);
+  const rawPageSize = Number.isFinite(Number(options.pageSize)) ? Math.floor(Number(options.pageSize)) : 18;
+  const pageSize = Math.min(100, Math.max(1, rawPageSize || 18));
+  const totalCount = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const offset = (safePage - 1) * pageSize;
+
+  return {
+    students: filtered.slice(offset, offset + pageSize),
+    totalCount,
+    totalDiscoveryCount: directory.length,
+    shortlistedCount,
+    page: safePage,
+    pageSize,
+    totalPages,
+    facets: {
+      skills: Array.from(skillSet).sort(),
+      universities: Array.from(uniSet).sort(),
+      streams: Array.from(streamSet).sort(),
+    },
+  };
+}
+
+export function toggleCompanyShortlist(
+  studentId: string,
+  companyId: string,
+  actor?: { userId?: string; userName?: string }
+): { studentId: string; isShortlisted: boolean; shortlistedCount: number } | null {
+  assertRecruitmentStoreAvailable();
+  ensureInternshipsAndShortlists(recruitmentStore);
+
+  const directory = buildUnifiedStudentDirectory(companyId);
+  const target = directory.find((s) => s.id === studentId);
+  if (!target) {
+    return null;
+  }
+
+  const shortlistedSet = getCompanyShortlistSet(companyId);
+  let nextShortlisted: boolean;
+  if (shortlistedSet.has(studentId)) {
+    shortlistedSet.delete(studentId);
+    nextShortlisted = false;
+  } else {
+    shortlistedSet.add(studentId);
+    nextShortlisted = true;
+  }
+
+  logRecruiterAction({
+    actorId: actor?.userId || "recruiter_01",
+    actorName: actor?.userName || "Recruiter",
+    actorRole: "RECRUITER",
+    action: nextShortlisted ? "CANDIDATE_SHORTLISTED" : "CANDIDATE_UNSHORTLISTED",
+    targetType: "APPLICATION",
+    targetId: studentId,
+    targetName: target.name,
+    newState: nextShortlisted ? "SHORTLISTED" : "DISCOVERY",
+    details: `${nextShortlisted ? "Added" : "Removed"} ${target.name} in ${companyId} talent shortlist.`,
+  });
+  persistRecruitmentStoreToDisk();
+
+  const updatedShortlistedCount = directory.reduce(
+    (acc, s) => acc + (shortlistedSet.has(s.id) ? 1 : 0),
+    0
+  );
+
+  return {
+    studentId,
+    isShortlisted: nextShortlisted,
+    shortlistedCount: updatedShortlistedCount,
+  };
+}

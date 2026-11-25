@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
 
 interface SidebarContextType {
   isSidebarCollapsed: boolean;
@@ -37,7 +37,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const toggleSidebarCollapse = () => {
+  const toggleSidebarCollapse = useCallback(() => {
     setIsSidebarCollapsed((prev) => {
       const next = !prev;
       try {
@@ -47,33 +47,44 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
       }
       return next;
     });
-  };
+  }, []);
 
-  const setSidebarCollapsed = (val: boolean) => {
+  const setSidebarCollapsed = useCallback((val: boolean) => {
     setIsSidebarCollapsed(val);
     try {
       localStorage.setItem("commandskill_sidebar_collapsed", String(val));
     } catch {
       // Ignore localStorage errors
     }
-  };
+  }, []);
 
-  const openMobileDrawer = () => setIsMobileDrawerOpen(true);
-  const closeMobileDrawer = () => setIsMobileDrawerOpen(false);
-  const toggleMobileDrawer = () => setIsMobileDrawerOpen((prev) => !prev);
+  const openMobileDrawer = useCallback(() => setIsMobileDrawerOpen(true), []);
+  const closeMobileDrawer = useCallback(() => setIsMobileDrawerOpen(false), []);
+  const toggleMobileDrawer = useCallback(() => setIsMobileDrawerOpen((prev) => !prev), []);
+
+  const contextValue = useMemo(
+    () => ({
+      isSidebarCollapsed,
+      toggleSidebarCollapse,
+      setSidebarCollapsed,
+      isMobileDrawerOpen,
+      openMobileDrawer,
+      closeMobileDrawer,
+      toggleMobileDrawer,
+    }),
+    [
+      isSidebarCollapsed,
+      toggleSidebarCollapse,
+      setSidebarCollapsed,
+      isMobileDrawerOpen,
+      openMobileDrawer,
+      closeMobileDrawer,
+      toggleMobileDrawer,
+    ]
+  );
 
   return (
-    <SidebarContext.Provider
-      value={{
-        isSidebarCollapsed,
-        toggleSidebarCollapse,
-        setSidebarCollapsed,
-        isMobileDrawerOpen,
-        openMobileDrawer,
-        closeMobileDrawer,
-        toggleMobileDrawer,
-      }}
-    >
+    <SidebarContext.Provider value={contextValue}>
       {children}
     </SidebarContext.Provider>
   );

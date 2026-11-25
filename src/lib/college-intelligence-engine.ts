@@ -116,11 +116,32 @@ export interface PlacementIntelligencePayload {
   }[];
 }
 
+interface CacheEntry {
+  payload: PlacementIntelligencePayload;
+  timestamp: number;
+}
+const intelligenceCache = new Map<string, CacheEntry>();
+const INTELLIGENCE_CACHE_TTL_MS = 5000;
+
 export class CollegeIntelligenceEngine {
+  /**
+   * Clears the in-memory intelligence cache (e.g. after mutations).
+   */
+  static clearCache(): void {
+    intelligenceCache.clear();
+  }
+
   /**
    * Evaluates comprehensive institutional placement intelligence with dynamic filtering & privacy scoping.
    */
   static getPlacementIntelligence(filters: CollegeIntelligenceFilters): PlacementIntelligencePayload {
+    const cacheKey = JSON.stringify(filters);
+    const cached = intelligenceCache.get(cacheKey);
+    const now = Date.now();
+    if (cached && now - cached.timestamp < INTELLIGENCE_CACHE_TTL_MS) {
+      return cached.payload;
+    }
+
     const targetCollegeId = filters.collegeId || "col_stanford";
     const college = ServerStore.getCollegeById(targetCollegeId) || {
       id: targetCollegeId,
@@ -550,7 +571,7 @@ export class CollegeIntelligenceEngine {
       );
     }
 
-    return {
+    const result: PlacementIntelligencePayload = {
       college: {
         id: college.id,
         name: college.name,
@@ -587,5 +608,13 @@ export class CollegeIntelligenceEngine {
       actionableInsights,
       recentActivity,
     };
+
+    if (intelligenceCache.size > 50) {
+      const oldestKey = intelligenceCache.keys().next().value;
+      if (oldestKey) intelligenceCache.delete(oldestKey);
+    }
+    intelligenceCache.set(cacheKey, { payload: result, timestamp: now });
+
+    return result;
   }
 }

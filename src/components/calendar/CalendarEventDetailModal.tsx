@@ -95,8 +95,8 @@ export function CalendarEventDetailModal({
     <Modal isOpen={isOpen} onClose={onClose} maxWidth="lg">
       <div className="space-y-6">
         {/* Header with Type & Status */}
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-border">
-          <div className="flex items-center gap-3.5">
+        <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-3 pb-4 border-b border-border">
+          <div className="flex items-start gap-3.5 min-w-0 flex-1">
             <div
               className={`w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-xl shadow-inner shrink-0 ${
                 isInterview
@@ -110,26 +110,26 @@ export function CalendarEventDetailModal({
             >
               {isInterview ? "🎥" : isAssessment ? "📋" : "📅"}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                   {event.type}
                 </span>
 
                 {/* STRICT DOMAIN HIERARCHY: Final Round is a round/stage, NOT an event type */}
                 {isFinalRound && (
-                  <Badge variant="rose" className="text-[10px] px-2 py-0.5 font-extrabold flex items-center gap-1">
+                  <Badge variant="rose" className="text-[10px] px-2 py-0.5 font-extrabold flex items-center gap-1 shrink-0 whitespace-nowrap">
                     <Sparkles className="w-2.5 h-2.5" />
                     Final Round
                   </Badge>
                 )}
                 {event.metadata?.roundName && !isFinalRound && (
-                  <Badge variant="purple" className="text-[10px]">
+                  <Badge variant="purple" className="text-[10px] shrink-0 whitespace-nowrap">
                     {event.metadata.roundName}
                   </Badge>
                 )}
               </div>
-              <h2 className="text-xl font-extrabold text-foreground mt-0.5 leading-snug">
+              <h2 className="text-lg sm:text-xl font-extrabold text-foreground mt-0.5 leading-snug break-words">
                 {event.title}
               </h2>
             </div>
@@ -188,20 +188,20 @@ export function CalendarEventDetailModal({
             {userRole === "recruiter" ? "Candidate & Opportunity" : "Interviewer & Company"}
           </h3>
 
-          <div className="p-4 rounded-2xl bg-card border border-border flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center font-bold text-base text-foreground">
+          <div className="p-4 rounded-2xl bg-card border border-border flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center font-bold text-base text-foreground shrink-0">
                 {userRole === "recruiter"
                   ? (event.metadata?.candidateName?.charAt(0) || "C")
                   : (event.company?.charAt(0) || "C")}
               </div>
-              <div>
-                <div className="font-bold text-sm text-foreground">
+              <div className="min-w-0 flex-1">
+                <div className="font-bold text-sm text-foreground truncate">
                   {userRole === "recruiter"
                     ? event.metadata?.candidateName
                     : event.company}
                 </div>
-                <div className="text-xs text-muted-foreground">
+                <div className="text-xs text-muted-foreground break-words">
                   {userRole === "recruiter"
                     ? `${event.metadata?.candidateUniversity || "Candidate"} • ${event.metadata?.position || "Role"}`
                     : `${event.metadata?.interviewerName || "Interviewer"} (${event.metadata?.interviewerRole || "Technical Lead"})`}
@@ -213,7 +213,7 @@ export function CalendarEventDetailModal({
               <img
                 src={event.companyLogo}
                 alt={event.company}
-                className="w-7 h-7 object-contain rounded-md"
+                className="w-7 h-7 object-contain rounded-md shrink-0"
               />
             )}
           </div>
@@ -243,7 +243,7 @@ export function CalendarEventDetailModal({
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               <div>
                 <label className="text-[10px] text-muted-foreground font-semibold block mb-1">New Date (YYYY-MM-DD)</label>
                 <input

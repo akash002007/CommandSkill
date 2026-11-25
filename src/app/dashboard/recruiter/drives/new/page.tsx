@@ -272,7 +272,7 @@ export default function CreateRecruitmentDrivePage() {
         </div>
 
         {/* 4-Step Progress Bar */}
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {[
             { num: 1, label: "Basic Info & Role" },
             { num: 2, label: "Eligibility Criteria" },

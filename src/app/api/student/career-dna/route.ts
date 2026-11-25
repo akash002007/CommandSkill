@@ -12,24 +12,35 @@ import { isStudentVerified, normalizeVerificationStatus } from "@/lib/student-ac
 
 export const dynamic = "force-dynamic";
 
+const CAREER_DNA_VIEWER_ROLES = new Set([
+  "RECRUITER",
+  "COMPANY_ADMIN",
+  "COLLEGE_ADMIN",
+  "COLLEGE_PLACEMENT_OFFICER",
+  "ADMIN",
+  "PLATFORM_ADMIN",
+  "SUPER_ADMIN",
+]);
+
+function canAccessStudentCareerDNA(authRole: string, authUserId: string, targetStudentId: string): boolean {
+  if (authUserId === targetStudentId) return true;
+  return CAREER_DNA_VIEWER_ROLES.has((authRole || "").trim().toUpperCase());
+}
+
 export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams;
     const rawUserId = searchParams.get("userId") || searchParams.get("studentId");
 
-    const authUser = await getAuthenticatedUser(request, rawUserId || undefined);
+    const authUser = await getAuthenticatedUser(request);
     if (!authUser) {
       return unauthorizedResponse("Authentication required to view Career DNA");
     }
 
     const targetStudentId = rawUserId || authUser.userId;
 
-    // Authorization check: User can view if they are a recruiter, an admin, or the student themselves
-    if (
-      authUser.role !== "recruiter" &&
-      authUser.role !== "admin" &&
-      authUser.userId !== targetStudentId
-    ) {
+    // Authorization check: User can view if they are a recruiter, college officer, admin, or the student themselves
+    if (!canAccessStudentCareerDNA(authUser.role, authUser.userId, targetStudentId)) {
       return NextResponse.json(
         { success: false, error: "Unauthorized to access this student's Career DNA" },
         { status: 403 }
@@ -135,18 +146,14 @@ export async function POST(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
     const rawUserId = body.userId || searchParams.get("userId") || searchParams.get("studentId");
 
-    const authUser = await getAuthenticatedUser(request, rawUserId || undefined);
+    const authUser = await getAuthenticatedUser(request);
     if (!authUser) {
       return unauthorizedResponse("Authentication required to recalculate Career DNA");
     }
 
     const targetStudentId = rawUserId || authUser.userId;
 
-    if (
-      authUser.role !== "recruiter" &&
-      authUser.role !== "admin" &&
-      authUser.userId !== targetStudentId
-    ) {
+    if (!canAccessStudentCareerDNA(authUser.role, authUser.userId, targetStudentId)) {
       return NextResponse.json(
         { success: false, error: "Unauthorized to recalculate this student's Career DNA" },
         { status: 403 }

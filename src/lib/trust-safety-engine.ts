@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { scheduleDiskPersist } from "@/lib/disk-persist";
 import {
   TrustSafetyReport,
   TrustSafetyStatus,
@@ -334,19 +335,10 @@ function loadFromDisk(state: TrustSafetyStoreState): void {
 }
 
 function persistToDisk(): void {
-  try {
-    const dir = path.dirname(TS_DB_FILE_PATH);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    const serializable = {
-      reports: Array.from(tsStore.reports.entries()),
-      caseCounter: tsStore.caseCounter,
-    };
-    fs.writeFileSync(TS_DB_FILE_PATH, JSON.stringify(serializable, null, 2), "utf-8");
-  } catch (err) {
-    console.warn("Failed to persist Trust & Safety store to disk:", err);
-  }
+  scheduleDiskPersist("trust-safety", TS_DB_FILE_PATH, () => ({
+    reports: Array.from(tsStore.reports.entries()),
+    caseCounter: tsStore.caseCounter,
+  }));
 }
 
 // Global singleton declaration

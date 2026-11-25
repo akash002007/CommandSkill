@@ -222,75 +222,82 @@ export default function CollegeReportsPage() {
               </div>
             </div>
 
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-muted/60 border-b border-border text-[10px] uppercase font-bold text-muted-foreground">
+                  <tr>
+                    <th className="py-3 px-4">Funnel Milestone</th>
+                    <th className="py-3 px-4 text-center">Candidate Count</th>
+                    <th className="py-3 px-4 text-right">Progression Ratio</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60 font-medium">
+                  {data?.funnel.stages.map((stage) => (
+                    <tr key={stage.stage} className="hover:bg-muted/20">
+                      <td className="py-3 px-4 font-bold text-foreground">{stage.stage}</td>
+                      <td className="py-3 px-4 text-center">{stage.count.toLocaleString()}</td>
+                      <td className="py-3 px-4 text-right">{stage.percentage}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : reportType === "DEPARTMENT_COMPARISON" ? (
+          <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-muted/60 border-b border-border text-[10px] uppercase font-bold text-muted-foreground">
                 <tr>
-                  <th className="py-3 px-4">Funnel Milestone</th>
-                  <th className="py-3 px-4 text-center">Candidate Count</th>
-                  <th className="py-3 px-4 text-right">Progression Ratio</th>
+                  <th className="py-3 px-4">Faculty / Department</th>
+                  <th className="py-3 px-4 text-center">Eligible Pool</th>
+                  <th className="py-3 px-4 text-center">Applied</th>
+                  <th className="py-3 px-4 text-center">Interviewed</th>
+                  <th className="py-3 px-4 text-center">Selected</th>
+                  <th className="py-3 px-4 text-right">Placement Rate</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60 font-medium">
-                {data?.funnel.stages.map((stage) => (
-                  <tr key={stage.stage} className="hover:bg-muted/20">
-                    <td className="py-3 px-4 font-bold text-foreground">{stage.stage}</td>
-                    <td className="py-3 px-4 text-center">{stage.count.toLocaleString()}</td>
-                    <td className="py-3 px-4 text-right">{stage.percentage}%</td>
+                {data?.departmentAnalytics.map((dept) => (
+                  <tr key={dept.department} className="hover:bg-muted/20">
+                    <td className="py-3 px-4 font-bold text-foreground">{dept.department}</td>
+                    <td className="py-3 px-4 text-center">{dept.eligibleCount}</td>
+                    <td className="py-3 px-4 text-center">{dept.appliedCount}</td>
+                    <td className="py-3 px-4 text-center">{dept.interviewedCount}</td>
+                    <td className="py-3 px-4 text-center font-bold text-emerald-600 dark:text-emerald-400">{dept.selectedCount}</td>
+                    <td className="py-3 px-4 text-right font-bold text-indigo-600 dark:text-indigo-400">{dept.placementRate}%</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        ) : reportType === "DEPARTMENT_COMPARISON" ? (
-          <table className="w-full text-left text-xs">
-            <thead className="bg-muted/60 border-b border-border text-[10px] uppercase font-bold text-muted-foreground">
-              <tr>
-                <th className="py-3 px-4">Faculty / Department</th>
-                <th className="py-3 px-4 text-center">Eligible Pool</th>
-                <th className="py-3 px-4 text-center">Applied</th>
-                <th className="py-3 px-4 text-center">Interviewed</th>
-                <th className="py-3 px-4 text-center">Selected</th>
-                <th className="py-3 px-4 text-right">Placement Rate</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/60 font-medium">
-              {data?.departmentAnalytics.map((dept) => (
-                <tr key={dept.department} className="hover:bg-muted/20">
-                  <td className="py-3 px-4 font-bold text-foreground">{dept.department}</td>
-                  <td className="py-3 px-4 text-center">{dept.eligibleCount}</td>
-                  <td className="py-3 px-4 text-center">{dept.appliedCount}</td>
-                  <td className="py-3 px-4 text-center">{dept.interviewedCount}</td>
-                  <td className="py-3 px-4 text-center font-bold text-emerald-600 dark:text-emerald-400">{dept.selectedCount}</td>
-                  <td className="py-3 px-4 text-right font-bold text-indigo-600 dark:text-indigo-400">{dept.placementRate}%</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         ) : reportType === "COMPANY_PARTICIPATION" ? (
-          <table className="w-full text-left text-xs">
-            <thead className="bg-muted/60 border-b border-border text-[10px] uppercase font-bold text-muted-foreground">
-              <tr>
-                <th className="py-3 px-4">Hiring Partner</th>
-                <th className="py-3 px-4 text-center">Opportunities</th>
-                <th className="py-3 px-4 text-center">Applications</th>
-                <th className="py-3 px-4 text-center">Selected</th>
-                <th className="py-3 px-4 text-right">Conversion Rate</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/60 font-medium">
-              {data?.companyAnalytics.map((comp) => (
-                <tr key={comp.company} className="hover:bg-muted/20">
-                  <td className="py-3 px-4 font-bold text-foreground">{comp.company}</td>
-                  <td className="py-3 px-4 text-center">{comp.opportunitiesCount}</td>
-                  <td className="py-3 px-4 text-center">{comp.applicationsCount}</td>
-                  <td className="py-3 px-4 text-center font-bold text-emerald-600 dark:text-emerald-400">{comp.selectedCount}</td>
-                  <td className="py-3 px-4 text-right font-bold text-indigo-600 dark:text-indigo-400">{comp.selectionRate}%</td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-muted/60 border-b border-border text-[10px] uppercase font-bold text-muted-foreground">
+                <tr>
+                  <th className="py-3 px-4">Hiring Partner</th>
+                  <th className="py-3 px-4 text-center">Opportunities</th>
+                  <th className="py-3 px-4 text-center">Applications</th>
+                  <th className="py-3 px-4 text-center">Selected</th>
+                  <th className="py-3 px-4 text-right">Conversion Rate</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-border/60 font-medium">
+                {data?.companyAnalytics.map((comp) => (
+                  <tr key={comp.company} className="hover:bg-muted/20">
+                    <td className="py-3 px-4 font-bold text-foreground">{comp.company}</td>
+                    <td className="py-3 px-4 text-center">{comp.opportunitiesCount}</td>
+                    <td className="py-3 px-4 text-center">{comp.applicationsCount}</td>
+                    <td className="py-3 px-4 text-center font-bold text-emerald-600 dark:text-emerald-400">{comp.selectedCount}</td>
+                    <td className="py-3 px-4 text-right font-bold text-indigo-600 dark:text-indigo-400">{comp.selectionRate}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
-          <table className="w-full text-left text-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
             <thead className="bg-muted/60 border-b border-border text-[10px] uppercase font-bold text-muted-foreground">
               <tr>
                 <th className="py-3 px-4">Competency Skill</th>
@@ -318,8 +325,9 @@ export default function CollegeReportsPage() {
                   </td>
                 </tr>
               ))}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
         )}
 
         {/* Institutional Signoff Footer */}

@@ -278,7 +278,7 @@ export function CalendarWorkspace({
         </div>
       ) : events.length === 0 ? (
         /* Empty State */
-        <Card className="p-12 text-center rounded-3xl bg-card border border-border space-y-4 max-w-xl mx-auto shadow-xs">
+        <Card className="p-6 sm:p-12 text-center rounded-3xl bg-card border border-border space-y-4 max-w-xl mx-auto shadow-xs">
           <div className="w-14 h-14 rounded-2xl bg-indigo-500/10 text-indigo-500 mx-auto flex items-center justify-center text-2xl">
             📅
           </div>
@@ -288,7 +288,7 @@ export function CalendarWorkspace({
               No upcoming career activities. Explore recruitment drives or check your applications.
             </p>
           </div>
-          <div className="pt-2 flex items-center justify-center gap-3">
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
             <Button
               variant="outline"
               size="sm"
@@ -313,12 +313,12 @@ export function CalendarWorkspace({
         <div className="space-y-6">
           {grouped.map((group) => (
             <div key={group.date} className="space-y-3">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground shrink-0">
                   {group.label}
                 </span>
-                <div className="h-px flex-1 bg-border/60" />
-                <span className="text-[10px] text-muted-foreground font-medium">
+                <div className="h-px flex-1 bg-border/60 min-w-[16px]" />
+                <span className="text-[10px] text-muted-foreground font-medium shrink-0">
                   {group.items.length} event(s)
                 </span>
               </div>
@@ -332,7 +332,7 @@ export function CalendarWorkspace({
                     <Card
                       key={event.id}
                       onClick={() => onSelectEvent(event)}
-                      className={`p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer hover:shadow-md ${
+                      className={`p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer hover:shadow-md min-w-0 ${
                         isFinalRound
                           ? "bg-rose-500/5 border-rose-500/30 hover:border-rose-500/60 ring-1 ring-rose-500/20"
                           : isInterview
@@ -342,8 +342,8 @@ export function CalendarWorkspace({
                           : "bg-card border-border hover:border-blue-500/50"
                       }`}
                     >
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex items-start gap-3.5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
+                        <div className="flex items-start gap-3 flex-1 min-w-0">
                           {/* Event Type Icon */}
                           <div
                             className={`w-10 h-10 rounded-xl flex items-center justify-center text-base shrink-0 ${
@@ -359,42 +359,42 @@ export function CalendarWorkspace({
                             {isInterview ? "🎥" : event.type === "ASSESSMENT" ? "📋" : "📅"}
                           </div>
 
-                          <div className="space-y-1 min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-xs sm:text-sm font-bold text-foreground truncate">
+                          <div className="space-y-1 flex-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                              <span className="text-xs sm:text-sm font-bold text-foreground leading-snug line-clamp-2 break-words">
                                 {event.title}
                               </span>
 
                               {/* Visual Hierarchy for Final Round (STRICT DOMAIN: round, NOT event type) */}
                               {isFinalRound && (
-                                <Badge variant="rose" className="text-[9px] px-2 py-0.5 font-extrabold flex items-center gap-1">
+                                <Badge variant="rose" className="text-[10px] px-2 py-0.5 font-extrabold inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
                                   <Sparkles className="w-2.5 h-2.5" />
                                   Final Round
                                 </Badge>
                               )}
                               {event.metadata?.roundName && !isFinalRound && (
-                                <Badge variant="purple" className="text-[9px] px-1.5 py-0">
+                                <Badge variant="purple" className="text-[10px] px-2 py-0.5 shrink-0 whitespace-nowrap">
                                   {event.metadata.roundName}
                                 </Badge>
                               )}
                             </div>
 
-                            <p className="text-xs text-muted-foreground line-clamp-1">
+                            <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2 break-words">
                               {event.subtitle}
                             </p>
 
-                            <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground pt-0.5">
+                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground pt-0.5">
                               <span className="font-semibold text-foreground flex items-center gap-1">
-                                <Clock className="w-3 h-3 text-indigo-500" />
+                                <Clock className="w-3 h-3 text-indigo-500 shrink-0" />
                                 {event.startTime} ({event.duration})
                               </span>
-                              <span>•</span>
-                              <span>{event.company}</span>
+                              <span aria-hidden="true">•</span>
+                              <span className="break-words">{event.company}</span>
                               {event.location && (
                                 <>
-                                  <span>•</span>
+                                  <span aria-hidden="true">•</span>
                                   <span className="flex items-center gap-0.5">
-                                    <MapPin className="w-3 h-3 text-slate-400" />
+                                    <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
                                     {event.location}
                                   </span>
                                 </>
@@ -404,7 +404,7 @@ export function CalendarWorkspace({
                         </div>
 
                         {/* Action Buttons */}
-                        <div className="flex items-center gap-2 sm:self-center self-end pt-2 sm:pt-0">
+                        <div className="flex flex-wrap items-center gap-2 sm:self-center self-stretch justify-end pt-2 sm:pt-0 border-t sm:border-t-0 border-border/50 shrink-0">
                           {event.meetingUrl ? (
                             <a
                               href={event.meetingUrl}
@@ -457,17 +457,17 @@ export function CalendarWorkspace({
         </div>
       ) : viewMode === "MONTH" ? (
         /* 2. MONTH GRID VIEW */
-        <Card className="p-6 rounded-3xl bg-card border border-border space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-border">
-            <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-              <CalendarIcon className="w-4 h-4 text-indigo-500" />
+        <Card className="p-3.5 sm:p-6 rounded-3xl bg-card border border-border space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border">
+            <h3 className="text-sm sm:text-base font-bold text-foreground flex items-center gap-2">
+              <CalendarIcon className="w-4 h-4 text-indigo-500 shrink-0" />
               {monthName}
             </h3>
             <div className="flex items-center gap-1">
-              <Button variant="outline" size="sm" onClick={prevMonth} className="h-7 w-7 p-0">
+              <Button variant="outline" size="sm" onClick={prevMonth} className="h-8 w-8 p-0">
                 <ChevronLeft className="w-3.5 h-3.5" />
               </Button>
-              <Button variant="outline" size="sm" onClick={nextMonth} className="h-7 w-7 p-0">
+              <Button variant="outline" size="sm" onClick={nextMonth} className="h-8 w-8 p-0">
                 <ChevronRight className="w-3.5 h-3.5" />
               </Button>
             </div>
@@ -475,13 +475,14 @@ export function CalendarWorkspace({
 
           <div className="grid grid-cols-7 gap-1 text-center text-xs">
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
-              <div key={day} className="py-1.5 font-bold text-[11px] text-muted-foreground uppercase">
-                {day}
+              <div key={day} className="py-1.5 font-bold text-[10px] sm:text-[11px] text-muted-foreground uppercase">
+                <span className="sm:hidden">{day.slice(0, 1)}</span>
+                <span className="hidden sm:inline">{day}</span>
               </div>
             ))}
 
             {Array.from({ length: firstDayOfMonth }).map((_, i) => (
-              <div key={`empty_${i}`} className="h-20 sm:h-24 p-1 rounded-xl bg-muted/20 opacity-40" />
+              <div key={`empty_${i}`} className="h-14 sm:h-24 p-1 rounded-xl bg-muted/20 opacity-40" />
             ))}
 
             {Array.from({ length: totalDaysInMonth }).map((_, i) => {
@@ -496,7 +497,7 @@ export function CalendarWorkspace({
                   onClick={() => {
                     setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth(), dayNum));
                   }}
-                  className={`h-20 sm:h-24 p-1.5 rounded-xl border transition-colors flex flex-col justify-between text-left group cursor-pointer ${
+                  className={`h-14 sm:h-24 p-1 sm:p-1.5 rounded-xl border transition-colors flex flex-col justify-between text-left group cursor-pointer min-w-0 ${
                     isSelectedDay
                       ? "border-indigo-500 bg-indigo-500/5 shadow-xs"
                       : "border-border/50 bg-card hover:bg-muted/30"

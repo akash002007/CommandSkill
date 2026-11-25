@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { scheduleDiskPersist } from "@/lib/disk-persist";
 import {
   AdminNotificationItem,
   AdminOverviewMetrics,
@@ -51,9 +52,11 @@ import {
   CandidateVerificationClaims,
 } from "@/types";
 import { defaultStudentUser, defaultAdminUser, defaultRecruiterUser, defaultCollegeUser } from "@/data/mock-users";
+import { ResumeDNAEngine } from "@/lib/resume-dna-engine";
 import { verificationRequests as initialVerificationRequests, auditLogs as initialAuditLogs, adminNotifications as initialAdminNotifications } from "@/data/mock-admin-data";
 import { initialMockNotifications } from "@/data/mock-notifications";
 import { isUniversityEmail } from "@/lib/utils";
+import { getProfileStrength } from "@/lib/profile-strength";
 import { recruitmentStore } from "@/lib/recruitment-store";
 
 interface StoreState {
@@ -1392,8 +1395,160 @@ function initializeStore(): StoreState {
     userCredentials: new Map<string, UserCredentialRecord>(),
   };
 
+  seedDefaultStudentIntelligenceData(initialStore);
   loadStoreFromDisk(initialStore);
+  seedDefaultStudentIntelligenceData(initialStore);
   return initialStore;
+}
+
+function seedDefaultStudentIntelligenceData(storeObj: StoreState): void {
+  const defaultResumeText = `Alex Rivera | alex.rivera@stanford.edu | (555) 342-8921 | Stanford University, B.S. Computer Science 2026 | Technical Skills: TypeScript, JavaScript, React, Next.js, Node.js, Python, FastAPI, PostgreSQL, Docker, AWS, WebSockets, Tailwind CSS, System Design | Projects: PulseFlow (Real-time collaborative canvas built with React, TypeScript, WebSockets, CRDTs), DeepQuery (Local code search indexing 50,000+ repos using Python, FastAPI, ChromaDB, vector embeddings), CampusEats (Campus delivery coordination with Next.js, PostgreSQL, Prisma) | Experience: Full-Stack Engineering Intern at TechCorp (May - Aug 2025): Developed high-throughput REST APIs and real-time dashboard using TypeScript, React, and Node.js; reduced latency by 35% using Redis caching and PostgreSQL query optimization.`;
+  const defaultResumeDNA = ResumeDNAEngine.analyze(defaultResumeText, "Alex Rivera");
+  const defaultAlexResume: ResumeRecord = {
+    id: "res_student_01_default",
+    userId: defaultStudentUser.id,
+    fileName: "Alex_Rivera_SWE_Resume_2026.pdf",
+    fileType: "application/pdf",
+    fileSize: "1.2 MB",
+    fileSizeBytes: 1258291,
+    status: "COMPLETED",
+    extractedText: defaultResumeText,
+    uploadedAt: "2026-02-10T10:00:00.000Z",
+    analyzedAt: "2026-02-10T10:01:30.000Z",
+    analysisVersion: "v1.0",
+    resumeScore: 92,
+    isActive: true,
+    supersededAt: null,
+    resumeDNA: defaultResumeDNA,
+    error: null,
+  };
+
+  const defaultAlexCert: CertificateRecord = {
+    id: "cert_student_01_aws",
+    userId: defaultStudentUser.id,
+    fileName: "AWS_Cloud_Practitioner_Alex_Rivera.pdf",
+    fileType: "application/pdf",
+    fileSize: "850 KB",
+    fileSizeBytes: 870400,
+    fileUrl: "https://aws.amazon.com/verification/AWS-STD01-789X",
+    recipientName: "Alex Rivera",
+    certificateTitle: "AWS Certified Cloud Practitioner",
+    courseName: "Cloud Computing Fundamentals & AWS Architecture",
+    issuerName: "Amazon Web Services (AWS)",
+    issueDate: "2025-05-15",
+    expiryDate: "2028-05-15",
+    certificateId: "CERT-AWS-2025-9981",
+    credentialId: "AWS-STD01-789X",
+    verificationUrl: "https://aws.amazon.com/verification/AWS-STD01-789X",
+    qrData: null,
+    skills: ["AWS", "Cloud Computing", "Distributed Systems", "Docker", "DevOps"],
+    identityMatchStatus: "MATCH",
+    issuerVerificationStatus: "VERIFIED",
+    credentialVerificationStatus: "VERIFIED",
+    documentIntegrityStatus: "NO_OBVIOUS_MANIPULATION",
+    digitalSignatureStatus: "DIGITAL_SIGNATURE_VALID",
+    verificationStatus: "VERIFIED",
+    verificationConfidence: "HIGH",
+    evidenceStatements: ["Valid cryptographic signature verified against Amazon Web Services root cert."],
+    status: "COMPLETED",
+    uploadedAt: "2025-05-20T14:30:00.000Z",
+    analyzedAt: "2025-05-20T14:32:00.000Z",
+  };
+
+  const defaultAlexRepos: GitHubRepository[] = [
+    {
+      id: "gh_repo_pulseflow",
+      githubRepositoryId: 8920114,
+      userId: defaultStudentUser.id,
+      name: "pulseflow",
+      fullName: "alexrivera/pulseflow",
+      description: "High-performance collaborative infinite canvas with real-time CRDT synchronization, WebSockets, and Canvas API.",
+      htmlUrl: "https://github.com/alexrivera/pulseflow",
+      language: "TypeScript",
+      languages: { TypeScript: 142000, JavaScript: 35000, HTML: 8000, CSS: 6000 },
+      topics: ["react", "typescript", "websockets", "crdt", "canvas-api", "tailwindcss", "nodejs"],
+      starsCount: 48,
+      forksCount: 9,
+      isFork: false,
+      isPrivate: false,
+      defaultBranch: "main",
+      createdAt: "2024-10-01T00:00:00.000Z",
+      updatedAt: "2026-03-01T14:22:00.000Z",
+      pushedAt: "2026-03-01T14:20:00.000Z",
+    },
+    {
+      id: "gh_repo_deepquery",
+      githubRepositoryId: 9102456,
+      userId: defaultStudentUser.id,
+      name: "deepquery",
+      fullName: "alexrivera/deepquery",
+      description: "Local embedding-powered code search indexing over 50,000 repositories using vector embeddings, AST parsing, and FastAPI.",
+      htmlUrl: "https://github.com/alexrivera/deepquery",
+      language: "Python",
+      languages: { Python: 115000, TypeScript: 28000, Dockerfile: 2400 },
+      topics: ["python", "fastapi", "chromadb", "embeddings", "docker", "ai", "nextjs"],
+      starsCount: 96,
+      forksCount: 16,
+      isFork: false,
+      isPrivate: false,
+      defaultBranch: "main",
+      createdAt: "2024-08-15T00:00:00.000Z",
+      updatedAt: "2026-02-24T18:10:00.000Z",
+      pushedAt: "2026-02-24T18:05:00.000Z",
+    },
+    {
+      id: "gh_repo_campuseats",
+      githubRepositoryId: 7810332,
+      userId: defaultStudentUser.id,
+      name: "campuseats",
+      fullName: "alexrivera/campuseats",
+      description: "Peer-to-peer campus delivery coordination platform with group ordering, split payments, and route optimization.",
+      htmlUrl: "https://github.com/alexrivera/campuseats",
+      language: "TypeScript",
+      languages: { TypeScript: 72000, SQL: 15000, CSS: 9000 },
+      topics: ["nextjs", "postgresql", "prisma", "tailwindcss", "stripe-api"],
+      starsCount: 22,
+      forksCount: 4,
+      isFork: false,
+      isPrivate: false,
+      defaultBranch: "main",
+      createdAt: "2024-05-10T00:00:00.000Z",
+      updatedAt: "2026-01-15T11:45:00.000Z",
+      pushedAt: "2026-01-15T11:40:00.000Z",
+    },
+  ];
+
+  const defaultAlexGhConn: GitHubConnectionRecord = {
+    id: "gh_conn_student_01",
+    userId: defaultStudentUser.id,
+    githubUserId: "8920114",
+    githubUsername: "alexrivera",
+    githubDisplayName: "Alex Rivera",
+    githubAvatarUrl: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
+    githubProfileUrl: "https://github.com/alexrivera",
+    accessTokenEncrypted: "encrypted_token_mock",
+    syncStatus: "SYNCED",
+    repositoriesCount: 3,
+    projectsDetectedCount: 3,
+    syncCompletedAt: "2026-03-01T15:00:00.000Z",
+    connectedAt: "2026-01-10T10:00:00.000Z",
+    updatedAt: "2026-03-01T15:00:00.000Z",
+  };
+
+  for (const id of [defaultStudentUser.id, "student_01"]) {
+    if (!storeObj.resumes.has(id) || (storeObj.resumes.get(id)?.length || 0) === 0) {
+      storeObj.resumes.set(id, [{ ...defaultAlexResume, userId: id }]);
+    }
+    if (!storeObj.certificates.has(id) || (storeObj.certificates.get(id)?.length || 0) === 0) {
+      storeObj.certificates.set(id, [{ ...defaultAlexCert, userId: id }]);
+    }
+    if (!storeObj.githubRepositories.has(id) || (storeObj.githubRepositories.get(id)?.length || 0) === 0) {
+      storeObj.githubRepositories.set(id, defaultAlexRepos.map(r => ({ ...r, userId: id })));
+    }
+    if (!storeObj.githubConnections.has(id)) {
+      storeObj.githubConnections.set(id, { ...defaultAlexGhConn, userId: id });
+    }
+  }
 }
 
 const DB_FILE_PATH = path.join(process.cwd(), ".data", "server-store-db.json");
@@ -1498,44 +1653,35 @@ function loadStoreFromDisk(storeObj: StoreState): void {
         storeObj.collegeParticipation.set(key, val);
       });
     }
+
+    seedDefaultStudentIntelligenceData(storeObj);
   } catch (err) {
     console.warn("Failed to load server store from disk:", err);
   }
 }
 
 export function persistStoreToDisk(): void {
-  try {
-    const dir = path.dirname(DB_FILE_PATH);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-
-    const serializable = {
-      companies: Array.from(store.companies.entries()),
-      moderationReports: Array.from(store.moderationReports.entries()),
-      auditLogs: store.auditLogs,
-      recruiterProfiles: Array.from(store.recruiterProfiles.entries()),
-      adminProfiles: Array.from(store.adminProfiles.entries()),
-      codeforcesConnections: Array.from(store.codeforcesConnections.entries()),
-      codeforcesDNA: Array.from(store.codeforcesDNA.entries()),
-      leetcodeConnections: Array.from(store.leetcodeConnections.entries()),
-      leetcodeDNA: Array.from(store.leetcodeDNA.entries()),
-      githubConnections: Array.from(store.githubConnections.entries()),
-      githubRepositories: Array.from(store.githubRepositories.entries()),
-      huggingfaceConnections: Array.from(store.huggingfaceConnections.entries()),
-      huggingfaceDNA: Array.from(store.huggingfaceDNA.entries()),
-      certificates: Array.from(store.certificates.entries()),
-      certificateDNA: Array.from(store.certificateDNA.entries()),
-      resumes: Array.from(store.resumes.entries()),
-      careerDNA: Array.from(store.careerDNA.entries()),
-      colleges: Array.from(store.colleges.entries()),
-      collegeParticipation: Array.from(store.collegeParticipation.entries()),
-    };
-
-    fs.writeFileSync(DB_FILE_PATH, JSON.stringify(serializable, null, 2), "utf-8");
-  } catch (err) {
-    console.warn("Failed to persist server store to disk:", err);
-  }
+  scheduleDiskPersist("server-store", DB_FILE_PATH, () => ({
+    companies: Array.from(store.companies.entries()),
+    moderationReports: Array.from(store.moderationReports.entries()),
+    auditLogs: store.auditLogs,
+    recruiterProfiles: Array.from(store.recruiterProfiles.entries()),
+    adminProfiles: Array.from(store.adminProfiles.entries()),
+    codeforcesConnections: Array.from(store.codeforcesConnections.entries()),
+    codeforcesDNA: Array.from(store.codeforcesDNA.entries()),
+    leetcodeConnections: Array.from(store.leetcodeConnections.entries()),
+    leetcodeDNA: Array.from(store.leetcodeDNA.entries()),
+    githubConnections: Array.from(store.githubConnections.entries()),
+    githubRepositories: Array.from(store.githubRepositories.entries()),
+    huggingfaceConnections: Array.from(store.huggingfaceConnections.entries()),
+    huggingfaceDNA: Array.from(store.huggingfaceDNA.entries()),
+    certificates: Array.from(store.certificates.entries()),
+    certificateDNA: Array.from(store.certificateDNA.entries()),
+    resumes: Array.from(store.resumes.entries()),
+    careerDNA: Array.from(store.careerDNA.entries()),
+    colleges: Array.from(store.colleges.entries()),
+    collegeParticipation: Array.from(store.collegeParticipation.entries()),
+  }));
 }
 
 const store: StoreState = global.__COMMANDSKILL_SERVER_STORE__ || (global.__COMMANDSKILL_SERVER_STORE__ = initializeStore());
@@ -3372,7 +3518,7 @@ export class ServerStore {
         degree: `${p.degree || "B.Tech"} ${p.branch || ""}`.trim(),
         year: p.yearOfStudy || "3rd Year",
         verificationStatus: vStatus,
-        profileCompletion: p.skills.length > 0 && p.resume ? 95 : 80,
+        profileCompletion: getProfileStrength(p),
         lastActive: "Just now",
         joined: "Aug 2026",
         skills: p.skills || [],

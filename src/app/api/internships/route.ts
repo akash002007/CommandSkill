@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   createSupabaseServerClient,
   getAuthenticatedStudent,
+  isSupabaseConfigured,
 } from "@/lib/supabase/server";
 import {
   SEEDED_INTERNSHIPS,
@@ -47,64 +48,65 @@ export async function GET(request: NextRequest) {
     const discipline = (searchParams.get("discipline") || "all").trim().toLowerCase();
     const tab = (searchParams.get("tab") || "all").trim().toLowerCase();
 
-    // 3. Initialize Supabase Server Client
-    const supabase = await createSupabaseServerClient();
-
+    // 3. Query Supabase PostgreSQL only when Supabase is configured (avoids placeholder DNS timeout)
     let fetchedInternships: any[] | null = null;
 
-    try {
-      // Build dynamic Supabase PostgreSQL query
-      let query = supabase
-        .from("internships")
-        .select(`
-          *,
-          applications (id, user_id, status),
-          saved_internships (id, user_id)
-        `);
+    if (isSupabaseConfigured()) {
+      try {
+        const supabase = await createSupabaseServerClient();
+        // Build dynamic Supabase PostgreSQL query
+        let query = supabase
+          .from("internships")
+          .select(`
+            *,
+            applications (id, user_id, status),
+            saved_internships (id, user_id)
+          `);
 
-      // Filter by format (Remote/Hybrid/Onsite)
-      if (format !== "all") {
-        query = query.ilike("format", format);
-      }
-
-      // Filter by discipline
-      if (discipline !== "all") {
-        if (discipline === "tech") {
-          query = query.ilike("discipline", "%Engineering%");
-        } else if (discipline === "business") {
-          query = query.ilike("discipline", "%Business%");
-        } else if (discipline === "health") {
-          query = query.ilike("discipline", "%Health%");
-        } else if (discipline === "law") {
-          query = query.ilike("discipline", "%Law%");
-        } else if (discipline === "design") {
-          query = query.ilike("discipline", "%Design%");
-        } else {
-          query = query.ilike("discipline", `%${discipline}%`);
+        // Filter by format (Remote/Hybrid/Onsite)
+        if (format !== "all") {
+          query = query.ilike("format", format);
         }
-      }
 
-      // Filter by Tab: All, Recommended (85%+), Saved, Remote
-      if (tab === "recommended") {
-        query = query.gte("match_percentage", 85);
-      } else if (tab === "remote") {
-        query = query.ilike("format", "remote");
-      }
+        // Filter by discipline
+        if (discipline !== "all") {
+          if (discipline === "tech") {
+            query = query.ilike("discipline", "%Engineering%");
+          } else if (discipline === "business") {
+            query = query.ilike("discipline", "%Business%");
+          } else if (discipline === "health") {
+            query = query.ilike("discipline", "%Health%");
+          } else if (discipline === "law") {
+            query = query.ilike("discipline", "%Law%");
+          } else if (discipline === "design") {
+            query = query.ilike("discipline", "%Design%");
+          } else {
+            query = query.ilike("discipline", `%${discipline}%`);
+          }
+        }
 
-      // Text search in PostgreSQL
-      if (search) {
-        query = query.or(
-          `title.ilike.%${search}%,company.ilike.%${search}%,location.ilike.%${search}%,match_reason.ilike.%${search}%`
-        );
-      }
+        // Filter by Tab: All, Recommended (85%+), Saved, Remote
+        if (tab === "recommended") {
+          query = query.gte("match_percentage", 85);
+        } else if (tab === "remote") {
+          query = query.ilike("format", "remote");
+        }
 
-      const { data, error } = await query.order("match_percentage", { ascending: false });
+        // Text search in PostgreSQL
+        if (search) {
+          query = query.or(
+            `title.ilike.%${search}%,company.ilike.%${search}%,location.ilike.%${search}%,match_reason.ilike.%${search}%`
+          );
+        }
 
-      if (!error && data) {
-        fetchedInternships = data;
+        const { data, error } = await query.order("match_percentage", { ascending: false });
+
+        if (!error && data) {
+          fetchedInternships = data;
+        }
+      } catch {
+        // Supabase connection unavailable or tables not yet migrated
       }
-    } catch {
-      // Supabase connection unavailable or tables not yet migrated
     }
 
     // 4. Fallback to SEEDED_INTERNSHIPS if Supabase returned null or failed
@@ -149,6 +151,9 @@ export async function GET(request: NextRequest) {
     }
 
     // 5. Format results and attach user-specific isSaved & hasApplied flags
+    const studentSkills = studentId ? defaultStudentUser.skills || [] : [];
+    const studentSkillsLowerSet = new Set(studentSkills.map((s) => s.toLowerCase()));
+
     const formatted = rows
       .map((item) => {
         let isSaved = false;
@@ -173,21 +178,22 @@ export async function GET(request: NextRequest) {
           ? item.requiredSkills
           : [];
 
-        // Support both camelCase and snake_case for maximum UI compatibility
-        
-        // Dynamic Match Calculation
-        // In a real application, we'd fetch the student's actual profile from the DB.
-        // For MVP, we use the default mock student's skills if the DB profile isn't available.
         let dynamicMatch = item.match_percentage ?? item.matchPercentage ?? 80;
         let dynamicMatchReason = item.match_reason || (item.matchReasons?.projectSynergy ?? "Aligns with your technical background");
         
-        if (studentId) {
-          const studentSkills = defaultStudentUser.skills || [];
-          if (studentSkills.length > 0 && skills.length > 0) {
-            dynamicMatch = calculateMatchPercentage(skills, studentSkills);
-            dynamicMatchReason = `You have ${Math.round((dynamicMatch - 60) / 40 * skills.length)} of the ${skills.length} required skills for this role.`;
+        if (studentSkillsLowerSet.size > 0 && skills.length > 0) {
+          let matchCount = 0;
+          for (const sk of skills) {
+            if (studentSkillsLowerSet.has(sk.toLowerCase())) matchCount++;
           }
+          dynamicMatch = Math.min(100, Math.round(60 + (matchCount / skills.length) * 40));
+          dynamicMatchReason = `You have ${matchCount} of the ${skills.length} required skills for this role.`;
         }
+
+        const matchingSkills =
+          studentSkillsLowerSet.size > 0
+            ? skills.filter((s) => studentSkillsLowerSet.has(s.toLowerCase())).slice(0, 3)
+            : [];
 
         return {
           id: item.id,
@@ -209,7 +215,7 @@ export async function GET(request: NextRequest) {
           matchPercentage: dynamicMatch,
           match_reason: dynamicMatchReason,
           matchReasons: {
-            matchingSkills: skills.filter(s => defaultStudentUser.skills?.map(sk => sk.toLowerCase()).includes(s.toLowerCase())).slice(0, 3),
+            matchingSkills,
             academicMatch: item.discipline || "Computer Science",
             projectSynergy: dynamicMatchReason,
           },

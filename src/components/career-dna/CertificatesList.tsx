@@ -24,7 +24,11 @@ import { CertificateRecord, CertificateDNA } from "@/types";
 import { AddCertificateModal } from "./AddCertificateModal";
 import { CertificateDetailModal } from "./CertificateDetailModal";
 
-export function CertificatesList() {
+interface CertificatesListProps {
+  onChanged?: () => void;
+}
+
+export function CertificatesList({ onChanged }: CertificatesListProps = {}) {
   const { user } = useAuth();
   const { success, error: toastError } = useToast();
 
@@ -66,6 +70,7 @@ export function CertificatesList() {
       if (res.ok) {
         success("Certificate deleted successfully.");
         fetchCertificates();
+        onChanged?.();
       } else {
         toastError("Failed to delete certificate.");
       }
@@ -248,7 +253,10 @@ export function CertificatesList() {
       <AddCertificateModal
         isOpen={showAddModal}
         onClose={() => setShowAddModal(false)}
-        onSuccess={() => fetchCertificates()}
+        onSuccess={() => {
+          fetchCertificates();
+          onChanged?.();
+        }}
       />
 
       <CertificateDetailModal

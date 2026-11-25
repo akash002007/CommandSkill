@@ -73,13 +73,13 @@ export default function RecruiterAnalyticsPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5 p-1 bg-muted rounded-xl border border-border">
+          <div className="flex items-center gap-1.5 p-1 bg-muted rounded-xl border border-border max-w-full overflow-x-auto no-scrollbar">
             {(["30d", "90d", "all"] as const).map((r) => (
               <button
                 key={r}
                 type="button"
                 onClick={() => setTimeRange(r)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                   timeRange === r
                     ? "bg-card text-foreground shadow-xs border border-border"
                     : "text-muted-foreground hover:text-foreground"
@@ -92,7 +92,7 @@ export default function RecruiterAnalyticsPage() {
         </div>
 
         {/* Metric Cards Grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
           <Card hoverEffect className="p-5 border-border/80 bg-card">
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">

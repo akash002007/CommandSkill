@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   createSupabaseServerClient,
   getAuthenticatedStudent,
+  isSupabaseConfigured,
 } from "@/lib/supabase/server";
 import { localSavedInternships } from "@/lib/supabase/mock-data";
 
@@ -26,47 +27,48 @@ export async function POST(
       return NextResponse.json({ error: "Missing internship ID" }, { status: 400 });
     }
 
-    // 2. Initialize Supabase Server Client
-    const supabase = await createSupabaseServerClient();
-
+    // 2. Query Supabase Server Client only when configured
     let toggleResult: boolean | null = null;
 
-    try {
-      // Check existing bookmark in saved_internships junction table
-      const { data: existing, error: checkError } = await supabase
-        .from("saved_internships")
-        .select("id")
-        .eq("user_id", studentId)
-        .eq("internship_id", internshipId)
-        .maybeSingle();
+    if (isSupabaseConfigured()) {
+      const supabase = await createSupabaseServerClient();
+      try {
+        // Check existing bookmark in saved_internships junction table
+        const { data: existing, error: checkError } = await supabase
+          .from("saved_internships")
+          .select("id")
+          .eq("user_id", studentId)
+          .eq("internship_id", internshipId)
+          .maybeSingle();
 
-      if (!checkError) {
-        if (existing) {
-          // Delete from junction table
-          const { error: deleteError } = await supabase
-            .from("saved_internships")
-            .delete()
-            .eq("id", existing.id);
+        if (!checkError) {
+          if (existing) {
+            // Delete from junction table
+            const { error: deleteError } = await supabase
+              .from("saved_internships")
+              .delete()
+              .eq("id", existing.id);
 
-          if (!deleteError) {
-            toggleResult = false;
-          }
-        } else {
-          // Insert into junction table
-          const { error: insertError } = await supabase
-            .from("saved_internships")
-            .insert({
-              user_id: studentId,
-              internship_id: internshipId,
-            });
+            if (!deleteError) {
+              toggleResult = false;
+            }
+          } else {
+            // Insert into junction table
+            const { error: insertError } = await supabase
+              .from("saved_internships")
+              .insert({
+                user_id: studentId,
+                internship_id: internshipId,
+              });
 
-          if (!insertError) {
-            toggleResult = true;
+            if (!insertError) {
+              toggleResult = true;
+            }
           }
         }
+      } catch {
+        // Supabase connection or table unavailable, fall back to memory
       }
-    } catch {
-      // Supabase connection or table unavailable, fall back to memory
     }
 
     // 3. Fallback / synchronization with local in-memory store

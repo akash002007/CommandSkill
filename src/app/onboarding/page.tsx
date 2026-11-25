@@ -1457,22 +1457,23 @@ function OnboardingContent() {
               </div>
 
               {/* Submit Button */}
-              <div className="pt-4 border-t border-border flex items-center justify-between">
+              <div className="pt-4 border-t border-border flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3">
                 {!isUniEmail && (
                   <Button
                     type="button"
                     variant="outline"
                     onClick={() => setCurrentView("verify_options")}
+                    className="w-full sm:w-auto justify-center"
                     leftIcon={<ArrowLeft className="w-4 h-4" />}
                   >
                     Back to Verification
                   </Button>
                 )}
-                <div className="ml-auto">
+                <div className="sm:ml-auto w-full sm:w-auto">
                   <Button
                     type="submit"
                     variant="gradient"
-                    className="h-11 px-6 text-sm font-semibold shadow-md shadow-blue-600/20"
+                    className="w-full sm:w-auto justify-center h-11 px-4 sm:px-6 text-xs sm:text-sm font-semibold shadow-md shadow-blue-600/20"
                     rightIcon={<ArrowRight className="w-4 h-4" />}
                   >
                     Save & Complete Onboarding

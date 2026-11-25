@@ -16,8 +16,13 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Avatar } from "@/components/ui/Avatar";
+import { defaultStudentUser } from "@/data/mock-users";
+import { getProfileStrength } from "@/lib/profile-strength";
 
-export function ProductPreview() {
+const defaultPreviewProfileStrength = getProfileStrength(defaultStudentUser);
+
+export const ProductPreview = React.memo(function ProductPreview() {
+  const previewProfileStrength = defaultPreviewProfileStrength;
   return (
     <div className="relative mx-auto max-w-5xl rounded-2xl sm:rounded-3xl p-2 sm:p-3 bg-gradient-to-b from-blue-500/15 via-border/40 to-card/50 dark:from-blue-500/20 dark:via-border/50 dark:to-transparent border border-border/80 shadow-[0_20px_50px_-12px_rgba(37,99,235,0.12),0_10px_20px_-6px_rgba(15,23,42,0.04)] dark:shadow-2xl backdrop-blur-xl">
       {/* Outer Shell */}
@@ -122,7 +127,11 @@ export function ProductPreview() {
               </div>
               <div className="flex items-center gap-2">
                 <div className="px-3 py-1.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-center">
-                  <div className="text-xs font-bold text-blue-600 dark:text-blue-400">85% Profile</div>
+                  <div className="text-xs font-bold text-blue-600 dark:text-blue-400">
+                    {previewProfileStrength === 100
+                      ? "Profile Complete"
+                      : `${previewProfileStrength}% Profile`}
+                  </div>
                   <div className="text-[10px] text-muted-foreground">High Visibility</div>
                 </div>
               </div>
@@ -226,4 +235,4 @@ export function ProductPreview() {
       </div>
     </div>
   );
-}
+});

@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/context/ToastContext";
+import { notifyCollegeVerificationsUpdated } from "@/lib/use-college-counts";
 
 export default function CollegeVerificationPage() {
   const { success, error } = useToast();
@@ -60,6 +61,7 @@ export default function CollegeVerificationPage() {
       if (res.ok) {
         success(`Candidate verification status updated to ${status}`);
         loadVerification();
+        notifyCollegeVerificationsUpdated();
       } else {
         error("Failed to update student verification.");
       }

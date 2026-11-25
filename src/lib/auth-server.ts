@@ -7,6 +7,7 @@ export interface AuthenticatedUser {
   email: string;
   role: string;
   name: string;
+  companyId?: string;
 }
 
 /**
@@ -14,9 +15,9 @@ export interface AuthenticatedUser {
  * Derives user strictly from:
  * 1. Bearer JWT in Authorization header
  * 2. JWT cookie
- * 3. Verified session in ServerStore for active session requests
+ * 3. Verified x-user-id / explicit fallback in non-production when no token was presented
  *
- * Returns null if authentication is missing or invalid.
+ * Returns null if authentication is missing, invalid, or expired.
  */
 export async function getAuthenticatedUser(
   request: NextRequest,
@@ -25,18 +26,21 @@ export async function getAuthenticatedUser(
   try {
     // 1. Check Authorization Bearer Header
     const authHeader = request.headers.get("Authorization") || request.headers.get("authorization");
-    if (authHeader && authHeader.startsWith("Bearer ")) {
-      const token = authHeader.substring(7).trim();
-      if (token) {
-        const payload: CommandSkillTokenPayload | null = await verifyAccessToken(token);
-        if (payload && payload.userId) {
-          return {
-            userId: payload.userId,
-            email: payload.email || "",
-            role: payload.role || "student",
-            name: payload.name || "",
-          };
-        }
+    const bearerToken =
+      authHeader && authHeader.startsWith("Bearer ")
+        ? authHeader.substring(7).trim()
+        : undefined;
+
+    if (bearerToken) {
+      const payload: CommandSkillTokenPayload | null = await verifyAccessToken(bearerToken);
+      if (payload && payload.userId) {
+        return {
+          userId: payload.userId,
+          email: payload.email || "",
+          role: payload.role || "student",
+          name: payload.name || "",
+          companyId: payload.company_id as string | undefined,
+        };
       }
     }
 
@@ -52,25 +56,34 @@ export async function getAuthenticatedUser(
           email: payload.email || "",
           role: payload.role || "student",
           name: payload.name || "",
+          companyId: payload.company_id as string | undefined,
         };
       }
     }
 
-    // 3. Header or param fallback: Verify against existing ServerStore users
-    const headerUserId = request.headers.get("x-user-id");
-    const queryUserId = request.nextUrl.searchParams.get("userId");
-    const resolvedUserId = headerUserId || fallbackUserId || queryUserId;
+    // If an explicit Bearer token or session cookie was provided and failed verification,
+    // reject immediately instead of falling back to header/store lookups.
+    if (bearerToken || tokenCookie) {
+      return null;
+    }
 
-    if (resolvedUserId && typeof resolvedUserId === "string" && resolvedUserId.trim()) {
-      const trimmedId = resolvedUserId.trim();
-      const user = ServerStore.getUserById(trimmedId) || getStudentProfile(trimmedId);
-      if (user) {
-        return {
-          userId: user.id,
-          email: user.email || "",
-          role: user.role || "student",
-          name: user.name || "",
-        };
+    // 3. Explicit header/store fallback for local non-production callers without tokens
+    if (process.env.NODE_ENV !== "production") {
+      const headerUserId = request.headers.get("x-user-id");
+      const resolvedUserId = headerUserId || fallbackUserId;
+
+      if (resolvedUserId && typeof resolvedUserId === "string" && resolvedUserId.trim()) {
+        const trimmedId = resolvedUserId.trim();
+        const user = ServerStore.getUserById(trimmedId) || getStudentProfile(trimmedId);
+        if (user) {
+          return {
+            userId: user.id,
+            email: user.email || "",
+            role: user.role || "student",
+            name: user.name || "",
+            companyId: (user as any).companyId,
+          };
+        }
       }
     }
 

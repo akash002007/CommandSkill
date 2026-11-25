@@ -25,6 +25,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Tabs } from "@/components/ui/Tabs";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
+import { CompanyLogo } from "@/components/shared/CompanyLogo";
 import { useToast } from "@/context/ToastContext";
 import { useAuth } from "@/context/AuthContext";
 import { canApplyForInternship } from "@/lib/student-access-policy";
@@ -389,43 +390,39 @@ export default function InternshipsPage() {
                 <Card
                   key={intern.id}
                   hoverEffect
-                  className="p-6 border border-outline-variant bg-surface-container-lowest flex flex-col justify-between space-y-4 shadow-[0_1px_4px_rgba(0,0,0,0.02)] hover:shadow-md transition-all relative overflow-hidden group z-0"
+                  className="p-4 sm:p-6 border border-outline-variant bg-surface-container-lowest flex flex-col justify-between space-y-4 shadow-[0_1px_4px_rgba(0,0,0,0.02)] hover:shadow-md transition-all relative overflow-hidden group z-0 min-w-0"
                 >
                   <div className="absolute inset-0 bg-blue-500/10 blur-3xl -z-10 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-                  <div className="space-y-4">
-                    {/* Top Bar: Company, Title, Match, Bookmark */}
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-xl overflow-hidden bg-muted border border-border/60 shrink-0 flex items-center justify-center">
-                          {intern.companyLogo ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={intern.companyLogo}
-                              alt={intern.company}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <Building2 className="w-6 h-6 text-muted-foreground" />
-                          )}
+                  <div className="space-y-3.5 min-w-0">
+                    {/* Top Meta Bar: Company Logo + Company/Location | Match Badge + Bookmark */}
+                    <div className="flex items-start justify-between gap-2.5 min-w-0">
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                        <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden bg-muted border border-border/60 shrink-0 flex items-center justify-center">
+                          <CompanyLogo
+                            src={intern.companyLogo}
+                            company={intern.company}
+                            className="w-full h-full object-cover"
+                            iconClassName="w-5 h-5 sm:w-6 sm:h-6 text-muted-foreground"
+                          />
                         </div>
-                        <div>
-                          <h3 className="font-bold text-base text-foreground leading-snug">
-                            {intern.title}
-                          </h3>
-                          <p className="text-xs text-muted-foreground mt-0.5">
-                            {intern.company} • {intern.location}
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold text-foreground truncate">
+                            {intern.company}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                            {intern.location}
                           </p>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="px-space-xs py-space-2xs rounded-full bg-blue-50 text-blue-600 font-label-sm text-label-sm font-bold">
+                        <span className="px-2.5 py-0.5 rounded-full bg-blue-500/12 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/20 text-[11px] font-bold whitespace-nowrap">
                           {matchVal}% Match
                         </span>
                         <button
                           id={`bookmark-btn-${intern.id}`}
                           onClick={() => handleToggleSave(intern.id)}
-                          className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                          className="w-9 h-9 flex items-center justify-center rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
                           aria-label="Bookmark internship"
                           title={intern.isSaved ? "Saved" : "Save role"}
                         >
@@ -440,9 +437,14 @@ export default function InternshipsPage() {
                       </div>
                     </div>
 
+                    {/* Full-Width Readable Job Title */}
+                    <h3 className="font-bold text-base sm:text-lg text-foreground leading-snug line-clamp-2">
+                      {intern.title}
+                    </h3>
+
                     {/* Stipend and Meta Badges */}
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="px-space-xs py-space-2xs rounded-md bg-secondary-container text-on-secondary-container text-[11px] font-bold">
+                      <span className="px-2.5 py-0.5 rounded-md bg-emerald-500/12 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-[11px] font-bold">
                         {displayPay}
                       </span>
                       <span className="px-2.5 py-0.5 rounded-md bg-muted text-muted-foreground text-[11px] font-medium border border-border/50">
@@ -478,15 +480,17 @@ export default function InternshipsPage() {
                   </div>
 
                   {/* Bottom Actions */}
-                  <div className="pt-4 border-t border-border/60 flex items-center justify-between text-xs">
+                  <div className="pt-4 border-t border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                     <span className="text-muted-foreground text-[11px] flex items-center gap-1">
-                      <Clock className="w-3 h-3" /> Deadline: {formatDeadline(intern.deadline)}
+                      <Clock className="w-3 h-3 shrink-0" />
+                      <span>Deadline: {formatDeadline(intern.deadline)}</span>
                     </span>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
                       <Button
                         variant="ghost"
                         size="sm"
+                        className="h-9 px-3"
                         onClick={() => setSelectedInternship(intern)}
                       >
                         View Details
@@ -497,7 +501,7 @@ export default function InternshipsPage() {
                           variant="secondary"
                           size="sm"
                           disabled
-                          className="gap-1 font-semibold"
+                          className="h-9 gap-1 font-semibold"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
                           Applied
@@ -505,7 +509,7 @@ export default function InternshipsPage() {
                       ) : canApply ? (
                         <ShinyCTA
                           id={`apply-btn-${intern.id}`}
-                          className="text-xs px-3 py-1.5"
+                          className="text-xs px-3.5 py-2 shrink-0"
                           onClick={() => handleOpenApply(intern)}
                         >
                           Quick Apply <ArrowUpRight className="w-3.5 h-3.5" />
@@ -516,9 +520,9 @@ export default function InternshipsPage() {
                           variant="outline"
                           size="sm"
                           onClick={() => setIsVerifModalOpen(true)}
-                          className="text-xs px-2.5 py-1 border-amber-500/40 text-amber-700 dark:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 font-semibold gap-1.5 shadow-xs"
+                          className="h-9 text-xs px-2.5 border-amber-500/40 text-amber-700 dark:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 font-semibold gap-1.5 shadow-xs"
                         >
-                          <Lock className="w-3.5 h-3.5 text-amber-600" />
+                          <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                           Verification Required
                         </Button>
                       )}

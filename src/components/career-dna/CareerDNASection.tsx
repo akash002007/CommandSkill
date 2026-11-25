@@ -26,11 +26,12 @@ export function CareerDNASection() {
         {/* Section Hero Header */}
         <div className="text-center max-w-4xl mx-auto space-y-4 relative">
           {/* Subtle light bloom directly behind the Intelligence Layer heading */}
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[350px] bg-gradient-to-r from-blue-500/[0.09] via-cyan-400/[0.07] to-indigo-500/[0.06] dark:bg-blue-500/[0.07] blur-[120px] rounded-full pointer-events-none -z-10" />
+          <div aria-hidden="true" className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-[700px] h-[350px] bg-gradient-to-r from-blue-500/[0.09] via-cyan-400/[0.07] to-indigo-500/[0.06] dark:bg-blue-500/[0.07] blur-[120px] rounded-full pointer-events-none -z-10" />
 
           {/* Abstract Knowledge Graph Constellation (Intelligence Pipeline) */}
           <svg
-            className="absolute -top-10 left-1/2 -translate-x-1/2 w-[850px] h-[260px] pointer-events-none opacity-[0.35] dark:opacity-[0.25] -z-10 hidden sm:block"
+            aria-hidden="true"
+            className="absolute -top-10 left-1/2 -translate-x-1/2 w-full max-w-[850px] h-[260px] pointer-events-none opacity-[0.35] dark:opacity-[0.25] -z-10 hidden sm:block"
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 850 260"
             fill="none"

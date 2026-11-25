@@ -20,7 +20,7 @@ interface HelixRung {
   associatedNodes: CareerDNANodeId[];
 }
 
-export function CareerDNAHelix({
+export const CareerDNAHelix = React.memo(function CareerDNAHelix({
   focusedNodeId,
   isCenterHovered,
   reducedMotion = false,
@@ -438,4 +438,4 @@ export function CareerDNAHelix({
       })}
     </svg>
   );
-}
+});

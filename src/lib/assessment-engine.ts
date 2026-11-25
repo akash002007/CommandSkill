@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { scheduleDiskPersist } from "@/lib/disk-persist";
 import {
   AssessmentQuestion,
   AssessmentRecord,
@@ -588,26 +589,15 @@ function loadAssessmentStoreFromDisk(storeObj: AssessmentStoreState): void {
 }
 
 function persistAssessmentStoreToDisk(): void {
-  try {
-    const dir = path.dirname(ASSESSMENT_DB_FILE);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-
-    const payload = {
-      questions: Array.from(assessmentStore.questions.entries()),
-      assessments: Array.from(assessmentStore.assessments.entries()),
-      attempts: Array.from(assessmentStore.attempts.entries()),
-      integrityEvents: Array.from(assessmentStore.integrityEvents.entries()),
-      objections: Array.from(assessmentStore.objections.entries()),
-      authorizations: Array.from(assessmentStore.authorizations.entries()),
-      importHistory: Array.from(assessmentStore.importHistory.entries()),
-    };
-
-    fs.writeFileSync(ASSESSMENT_DB_FILE, JSON.stringify(payload, null, 2), "utf-8");
-  } catch (err) {
-    console.error("[Assessment Store] Error persisting to disk:", err);
-  }
+  scheduleDiskPersist("assessment", ASSESSMENT_DB_FILE, () => ({
+    questions: Array.from(assessmentStore.questions.entries()),
+    assessments: Array.from(assessmentStore.assessments.entries()),
+    attempts: Array.from(assessmentStore.attempts.entries()),
+    integrityEvents: Array.from(assessmentStore.integrityEvents.entries()),
+    objections: Array.from(assessmentStore.objections.entries()),
+    authorizations: Array.from(assessmentStore.authorizations.entries()),
+    importHistory: Array.from(assessmentStore.importHistory.entries()),
+  }));
 }
 
 export const assessmentStore: AssessmentStoreState =
