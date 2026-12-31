@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedStudent } from "@/lib/supabase/server";
 import { ServerStore } from "@/lib/server-store";
+import { validateProfileCompletionTransition } from "@/lib/onboarding-workflow";
 import type { StudentProfile } from "@/types";
 
 const ALLOWED_STUDENT_PROFILE_FIELDS = new Set<keyof StudentProfile>([
@@ -52,6 +53,27 @@ export async function PATCH(request: NextRequest) {
       if (ALLOWED_STUDENT_PROFILE_FIELDS.has(key as keyof StudentProfile)) {
         (sanitizedUpdates as Record<string, unknown>)[key] = value;
       }
+    }
+
+    const existingStudent = ServerStore.getStudentProfileById(auth.student.id);
+    if (!existingStudent) {
+      return NextResponse.json(
+        { success: false, error: "Student profile not found" },
+        { status: 404 }
+      );
+    }
+
+    // Backend authoritative enforcement: block Step 3/4 completion until Step 2 verification is approved
+    const transition = validateProfileCompletionTransition(existingStudent, sanitizedUpdates);
+    if (!transition.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: transition.error,
+          code: transition.code,
+        },
+        { status: 403 }
+      );
     }
 
     const updated = ServerStore.updateStudentProfile(auth.student.id, sanitizedUpdates);

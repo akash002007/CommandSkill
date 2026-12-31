@@ -58,6 +58,7 @@ import { initialMockNotifications } from "@/data/mock-notifications";
 import { isUniversityEmail } from "@/lib/utils";
 import { getProfileStrength } from "@/lib/profile-strength";
 import { recruitmentStore } from "@/lib/recruitment-store";
+import { isProfileStepCompleted, isStudentVerificationApproved } from "@/lib/onboarding-workflow";
 
 interface StoreState {
   verificationRequests: VerificationRequest[];
@@ -3559,8 +3560,26 @@ export class ServerStore {
 
   static updateStudentProfile(studentId: string, updates: Partial<StudentProfile>): StudentProfile | null {
     const profile = store.studentProfiles.get(studentId) || (studentId === defaultStudentUser.id ? defaultStudentUser : null);
-    const updated = { ...(profile || { ...defaultStudentUser, id: studentId }), ...updates, id: studentId };
+    const baseProfile = profile || { ...defaultStudentUser, id: studentId };
+    const effectiveVerificationStatus = updates.verificationStatus ?? baseProfile.verificationStatus;
+    const isApproved = isStudentVerificationApproved({ verificationStatus: effectiveVerificationStatus });
+
+    const safeUpdates: Partial<StudentProfile> = { ...updates };
+    if (!isApproved) {
+      if (safeUpdates.onboardingCompleted === true) {
+        safeUpdates.onboardingCompleted = false;
+      }
+      if (
+        safeUpdates.accountStatus === "profile_complete" ||
+        safeUpdates.accountStatus === "onboarding_complete"
+      ) {
+        safeUpdates.accountStatus = "account_created";
+      }
+    }
+
+    const updated = { ...baseProfile, ...safeUpdates, id: studentId };
     store.studentProfiles.set(studentId, updated as StudentProfile);
+    persistStoreToDisk();
     return updated as StudentProfile;
   }
 

@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { StudentProfile } from "@/types";
-import { isUniversityEmail } from "@/lib/utils";
+import { getDashboardOnboardingRedirect } from "@/lib/onboarding-workflow";
 import { Loader2 } from "lucide-react";
 
 export function OnboardingGuard({ children }: { children: React.ReactNode }) {
@@ -22,27 +22,21 @@ export function OnboardingGuard({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const normRole = (role || "STUDENT").toUpperCase();
+    const resolvedRole = (user.role || role || "").toUpperCase();
 
-    // Recruiters and admins don't have student onboarding
-    if (normRole !== "STUDENT") {
+    // Student onboarding restrictions apply ONLY to STUDENT accounts on student dashboard routes.
+    // Recruiters, company admins, college admins, and platform/verification staff are never routed to student verification.
+    if (resolvedRole !== "STUDENT" || pathname.startsWith("/dashboard/recruiter")) {
       setCanRender(true);
       return;
     }
 
-    // For students: check if verification or profile completion is required
+    // For students: enforce centralized onboarding workflow prerequisites
     const student = user as StudentProfile;
-    const hasUni = student.hasUniversityEmail ?? isUniversityEmail(student.email);
-
-    // If non-university email student hasn't submitted verification
-    if (!hasUni && student.verificationStatus === "not_submitted") {
-      router.replace("/onboarding?step=verification");
-      return;
-    }
-
-    // If profile is not yet completed
-    if (!student.onboardingCompleted && student.accountStatus === "account_created") {
-      router.replace("/onboarding?step=profile");
+    const redirectPath = getDashboardOnboardingRedirect(student);
+    if (redirectPath) {
+      setCanRender(false);
+      router.replace(redirectPath);
       return;
     }
 

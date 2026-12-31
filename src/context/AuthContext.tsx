@@ -14,6 +14,7 @@ import {
 } from "@/types";
 import { defaultStudentUser, defaultRecruiterUser, defaultAdminUser, defaultCollegeUser } from "@/data/mock-users";
 import { isUniversityEmail } from "@/lib/utils";
+import { isStudentVerificationApproved } from "@/lib/onboarding-workflow";
 
 interface AuthContextType {
   user: User | null;
@@ -229,57 +230,76 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Initialize from localStorage and cookies on mount & sync with server
   useEffect(() => {
     const controller = new AbortController();
-    try {
-      const cookieToken = typeof document !== "undefined"
-        ? document.cookie
-            .split("; ")
-            .find((row) => row.startsWith("commandskill_access_token="))
-            ?.split("=")[1]
-        : null;
-      const localToken = typeof localStorage !== "undefined" ? localStorage.getItem("commandskill_access_token") : null;
-      const effectiveToken = cookieToken || localToken;
+    let isMounted = true;
 
-      const storedRole = localStorage.getItem(ROLE_STORAGE_KEY) as UserRole | null;
-      const storedUserJson = localStorage.getItem(AUTH_STORAGE_KEY);
+    const initializeSession = async () => {
+      try {
+        const cookieToken = typeof document !== "undefined"
+          ? document.cookie
+              .split("; ")
+              .find((row) => row.startsWith("commandskill_access_token="))
+              ?.split("=")[1]
+          : null;
+        const localToken = typeof localStorage !== "undefined" ? localStorage.getItem("commandskill_access_token") : null;
+        const effectiveToken = cookieToken || localToken;
 
-      // If no valid auth token exists in either cookie or localStorage, clear stale local session
-      if (!effectiveToken) {
-        setUser(null);
-        setRole("STUDENT");
-        localStorage.removeItem(AUTH_STORAGE_KEY);
-        localStorage.removeItem(ROLE_STORAGE_KEY);
-      } else if (storedUserJson) {
-        const parsedUser = JSON.parse(storedUserJson);
-        setUser(parsedUser);
-        const resolvedRole = normalizeRole(storedRole || parsedUser.role || "STUDENT");
-        setRole(resolvedRole);
+        const storedRole = localStorage.getItem(ROLE_STORAGE_KEY) as UserRole | null;
+        const storedUserJson = localStorage.getItem(AUTH_STORAGE_KEY);
 
-        // If student, sync latest verification status from backend
-        if (resolvedRole === "STUDENT" && parsedUser.id) {
-          fetch(`/api/student/verification?studentId=${encodeURIComponent(parsedUser.id)}`, {
-            signal: controller.signal,
-          })
-            .then((r) => (r.ok ? r.json() : null))
-            .then((d) => {
-              if (d?.student) {
-                const synched: StudentProfile = {
-                  ...parsedUser,
-                  ...d.student,
-                  role: normalizeRole(d.student.role || resolvedRole),
-                  verificationStatus: d.student.verificationStatus || d.verificationStatus,
-                };
-                setUser(synched);
-                persistSession(synched, synched.role);
+        // If no valid auth token exists in either cookie or localStorage, clear stale local session
+        if (!effectiveToken) {
+          if (isMounted) {
+            setUser(null);
+            setRole("STUDENT");
+          }
+          localStorage.removeItem(AUTH_STORAGE_KEY);
+          localStorage.removeItem(ROLE_STORAGE_KEY);
+        } else if (storedUserJson) {
+          const parsedUser = JSON.parse(storedUserJson);
+          const resolvedRole = normalizeRole(storedRole || parsedUser.role || "STUDENT");
+          if (isMounted) {
+            setUser(parsedUser);
+            setRole(resolvedRole);
+          }
+
+          // If student, await latest verification status from backend with a 5s timeout before marking loaded
+          if (resolvedRole === "STUDENT" && parsedUser.id) {
+            const timeoutId = setTimeout(() => controller.abort(), 5000);
+            try {
+              const r = await fetch(
+                `/api/student/verification?studentId=${encodeURIComponent(parsedUser.id)}`,
+                { signal: controller.signal }
+              );
+              if (r.ok) {
+                const d = await r.json();
+                if (d?.student && isMounted) {
+                  const synched: StudentProfile = {
+                    ...parsedUser,
+                    ...d.student,
+                    role: normalizeRole(d.student.role || resolvedRole),
+                    verificationStatus: d.student.verificationStatus || d.verificationStatus,
+                  };
+                  setUser(synched);
+                  persistSession(synched, synched.role);
+                }
               }
-            })
-            .catch(() => {});
+            } catch {
+              // Ignore abort/timeout/network errors during initial sync so loading always completes
+            } finally {
+              clearTimeout(timeoutId);
+            }
+          }
+        }
+      } catch {
+        console.warn("Failed to load auth session from localStorage");
+      } finally {
+        if (isMounted) {
+          setIsLoaded(true);
         }
       }
-    } catch {
-      console.warn("Failed to load auth session from localStorage");
-    } finally {
-      setIsLoaded(true);
-    }
+    };
+
+    initializeSession();
 
     const handleStorageSync = (e: StorageEvent) => {
       if (e.key !== AUTH_STORAGE_KEY && e.key !== ROLE_STORAGE_KEY) return;
@@ -301,6 +321,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     window.addEventListener("storage", handleStorageSync);
     return () => {
+      isMounted = false;
       controller.abort();
       window.removeEventListener("storage", handleStorageSync);
     };
@@ -816,19 +837,55 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const updateStudentProfile = (updates: Partial<StudentProfile>) => {
     if (!user || (user.role || "").toLowerCase() !== "student") return;
+    const currentStudent = user as StudentProfile;
+    const isApproved = isStudentVerificationApproved(currentStudent);
+
+    const safeUpdates: Partial<StudentProfile> = { ...updates };
+    if (!isApproved) {
+      if (safeUpdates.onboardingCompleted === true) {
+        safeUpdates.onboardingCompleted = false;
+      }
+      if (
+        safeUpdates.accountStatus === "profile_complete" ||
+        safeUpdates.accountStatus === "onboarding_complete"
+      ) {
+        safeUpdates.accountStatus = "account_created";
+      }
+    }
+
     setUser((prev) => {
       if (!prev || (prev.role || "").toLowerCase() !== "student") return prev;
-      const updated = { ...prev, ...updates } as StudentProfile;
+      const updated = { ...prev, ...safeUpdates } as StudentProfile;
       persistSession(updated, updated.role);
       return updated;
     });
 
-    // Push editable fields to student profile API in background so changes persist across reloads
+    // Push editable fields to student profile API so backend remains authoritative
     fetch("/api/student/profile", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(updates),
-    }).catch(() => {});
+      body: JSON.stringify(safeUpdates),
+    })
+      .then(async (res) => {
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data?.student) {
+            setUser((prev) => {
+              if (!prev) return prev;
+              const synced = {
+                ...prev,
+                ...data.student,
+                role: normalizeRole(data.student.role || "STUDENT"),
+              } as StudentProfile;
+              persistSession(synced, synced.role);
+              return synced;
+            });
+          }
+        } else if (res.status === 403) {
+          refreshUserSession();
+        }
+      })
+      .catch(() => {});
   };
 
   const submitStudentVerification = async (data: {

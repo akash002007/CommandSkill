@@ -180,8 +180,23 @@ export default function CreateRecruitmentDrivePage() {
   };
 
   const handleProceed = (targetStep: 1 | 2 | 3 | 4) => {
-    if (step === 1 && !validateStep1()) return;
-    if (step === 2 && !validateStep2()) return;
+    // Allow navigating backwards freely without losing form data
+    if (targetStep <= step) {
+      setErrors({});
+      setStep(targetStep);
+      return;
+    }
+
+    // Sequential forward guard: validate all preceding mandatory steps
+    if (targetStep >= 2 && !validateStep1()) {
+      setStep(1);
+      return;
+    }
+    if (targetStep >= 3 && !validateStep2()) {
+      setStep(2);
+      return;
+    }
+
     setErrors({});
     setStep(targetStep);
   };

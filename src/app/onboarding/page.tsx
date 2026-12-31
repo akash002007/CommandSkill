@@ -50,6 +50,14 @@ import {
   getProgramsForStream,
   getSpecializationsForProgram,
 } from "@/data/academic-hierarchy";
+import {
+  getOnboardingStepStates,
+  isProfileStepCompleted,
+  isStudentVerificationApproved,
+  OnboardingView,
+  RequestedOnboardingStep,
+  resolveAllowedOnboardingView,
+} from "@/lib/onboarding-workflow";
 
 const POPULAR_SKILLS = [
   "TypeScript",
@@ -92,26 +100,23 @@ function OnboardingContent() {
     requestManualReview,
     reviewVerification,
     resetVerificationForResubmission,
+    refreshUserSession,
   } = useAuth();
   const { success, error: toastError, info } = useToast();
 
-  const student = user?.role === "student" ? (user as StudentProfile) : null;
+  const normalizedRole = (user?.role || role || "").toUpperCase();
+  const isStudentRole = normalizedRole === "STUDENT";
+  const student = user && isStudentRole ? (user as StudentProfile) : null;
   const isUniEmail = student ? (student.hasUniversityEmail ?? isUniversityEmail(student.email)) : false;
 
   // Multi-step conceptual flow:
   // Step 1: Account (Done)
-  // Step 2: Verification (Non-uni: Upload doc + optional personal email; Uni: auto-verified)
+  // Step 2: Verification (Mandatory before Step 3)
   // Step 3: Complete Profile (Academic details, skills, resume, links)
   // Step 4: Overview & Workspace Ready
   //
-  // For UI step rendering:
-  // - "verify_options": Document selection & upload (for non-uni)
-  // - "verify_personal_email": Personal email entry (only for ID Card sub-step)
-  // - "profile": Profile building form
-  // - "overview": Final completion overview & admin review simulator
-  const [currentView, setCurrentView] = useState<
-    "verify_options" | "verify_personal_email" | "profile" | "overview"
-  >("profile");
+  // Default safely to Step 2 ("verify_options") until backend eligibility resolves.
+  const [currentView, setCurrentView] = useState<OnboardingView>("verify_options");
 
   // Automated Verification State
   const [verifyingStage, setVerifyingStage] = useState<"IDLE" | "PROCESSING" | "SUCCESS">("IDLE");
@@ -176,8 +181,23 @@ function OnboardingContent() {
       router.replace("/login");
       return;
     }
-    if (isLoaded && role === "recruiter") {
-      router.replace("/dashboard/recruiter");
+    if (isLoaded && isAuthenticated && !isStudentRole) {
+      if (normalizedRole === "RECRUITER" || normalizedRole === "COMPANY_ADMIN") {
+        router.replace("/dashboard/recruiter");
+      } else if (
+        normalizedRole === "COLLEGE_ADMIN" ||
+        normalizedRole === "COLLEGE_PLACEMENT_OFFICER"
+      ) {
+        router.replace("/college/dashboard");
+      } else if (
+        normalizedRole === "PLATFORM_ADMIN" ||
+        normalizedRole === "SUPER_ADMIN" ||
+        normalizedRole === "VERIFICATION_OFFICER"
+      ) {
+        router.replace("/admin");
+      } else {
+        router.replace("/dashboard");
+      }
       return;
     }
 
@@ -202,28 +222,33 @@ function OnboardingContent() {
       if (student.personalEmail) setPersonalEmail(student.personalEmail);
 
       const stepParam = searchParams.get("step");
-      const hasUni = student.hasUniversityEmail ?? isUniversityEmail(student.email);
+      const requestedStep: RequestedOnboardingStep =
+        stepParam === "verification" || stepParam === "profile" || stepParam === "overview"
+          ? stepParam
+          : null;
 
-      if (stepParam === "verification") {
-        setCurrentView("verify_options");
-      } else if (stepParam === "profile") {
-        setCurrentView("profile");
-      } else if (stepParam === "overview") {
-        setCurrentView("overview");
-      } else {
-        // Default routing according to requirements:
-        if (student.onboardingCompleted) {
-          setCurrentView("overview");
-        } else if (!hasUni && student.verificationStatus === "not_submitted") {
-          // Non-university email must verify BEFORE profile completion
-          setCurrentView("verify_options");
-        } else {
-          // University email or already submitted verification -> proceed to profile completion
-          setCurrentView("profile");
+      const allowedView = resolveAllowedOnboardingView(student, requestedStep);
+      setCurrentView((prev) => {
+        // Preserve in-progress sub-step for ID card personal email while unverified
+        if (
+          allowedView === "verify_options" &&
+          prev === "verify_personal_email" &&
+          !isStudentVerificationApproved(student)
+        ) {
+          return prev;
         }
+        return allowedView;
+      });
+
+      const expectedStepParam =
+        allowedView === "verify_options" || allowedView === "verify_personal_email"
+          ? "verification"
+          : allowedView;
+      if (requestedStep && requestedStep !== expectedStepParam) {
+        router.replace(`/onboarding?step=${expectedStepParam}`);
       }
     }
-  }, [student, isLoaded, isAuthenticated, role, router, searchParams]);
+  }, [student, isLoaded, isAuthenticated, isStudentRole, normalizedRole, router, searchParams]);
 
   // Derived programs & specializations based on selected stream
   const availablePrograms = getProgramsForStream(academicStream);
@@ -465,15 +490,21 @@ function OnboardingContent() {
     }
   };
 
-  // Close Manual Review Success Modal and move to profile completion
+  // Close Manual Review Success Modal and keep student on Step 2 until approved
   const handleManualReviewSuccessClose = () => {
     setIsSuccessManualModalOpen(false);
-    setCurrentView("profile");
+    setCurrentView("verify_options");
   };
 
   // Step 3 Action: Save Profile & Complete Onboarding
   const handleSaveProfileStep = (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!isStudentVerificationApproved(student)) {
+      toastError("Student verification must be approved before completing your profile.");
+      setCurrentView("verify_options");
+      return;
+    }
 
     if (!name.trim()) {
       toastError("Please enter your full name");
@@ -541,26 +572,46 @@ function OnboardingContent() {
     );
   }
 
+  if (!isAuthenticated || !student) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="flex flex-col items-center gap-3 text-center px-4">
+          <div className="w-10 h-10 rounded-xl bg-blue-600/10 text-blue-600 flex items-center justify-center">
+            <Loader2 className="w-5 h-5 animate-spin" />
+          </div>
+          <p className="text-xs text-muted-foreground font-medium">
+            {!isAuthenticated ? "Redirecting to sign in..." : "Redirecting to your workspace..."}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   const verifRequest = student?.verificationRequest;
   const currentVerificationStatus: VerificationStatus =
-    student?.verificationStatus || (isUniEmail ? "approved" : "not_submitted");
+    student?.verificationStatus || "not_submitted";
 
-  // Determine Stepper State:
-  // Step 1: Account
-  // Step 2: Verification
-  // Step 3: Profile
-  // Step 4: Complete
-  let step1Complete = true;
-  let step2Complete = isUniEmail || currentVerificationStatus !== "not_submitted";
-  let step3Complete = student?.onboardingCompleted || currentView === "overview";
-  let step4Complete = student?.onboardingCompleted && currentView === "overview";
+  // Authoritative Stepper State derived from centralized onboarding workflow:
+  const stepStates = getOnboardingStepStates(student);
+  const step1Complete = stepStates.step1 === "COMPLETED";
+  const step2Complete = stepStates.step2 === "COMPLETED";
+  const step3Complete = stepStates.step3 === "COMPLETED";
+  const step4Complete = stepStates.step4 === "COMPLETED";
 
-  let activeStepNum = 1;
-  if (currentView === "verify_options" || currentView === "verify_personal_email") {
+  const enforcedView = resolveAllowedOnboardingView(
+    student,
+    currentView === "verify_options" || currentView === "verify_personal_email"
+      ? "verification"
+      : currentView,
+    currentView
+  );
+
+  let activeStepNum = 2;
+  if (enforcedView === "verify_options" || enforcedView === "verify_personal_email") {
     activeStepNum = 2;
-  } else if (currentView === "profile") {
+  } else if (enforcedView === "profile") {
     activeStepNum = 3;
-  } else if (currentView === "overview") {
+  } else if (enforcedView === "overview") {
     activeStepNum = 4;
   }
 
@@ -690,7 +741,7 @@ function OnboardingContent() {
         {/* ========================================================================= */}
         {/* STEP 2 (NON-UNIVERSITY EMAIL): Dedicated Student Verification Page */}
         {/* ========================================================================= */}
-        {currentView === "verify_options" && (
+        {enforcedView === "verify_options" && (
           <div className="space-y-6">
             {/* SECTION 9: PROCESSING UI */}
             {verifyingStage === "PROCESSING" && (
@@ -774,6 +825,60 @@ function OnboardingContent() {
             {/* DEFAULT VERIFICATION FORM (IDLE) */}
             {verifyingStage === "IDLE" && (
               <div className="p-6 sm:p-8 rounded-2xl bg-card border border-border shadow-xs space-y-6">
+                {/* Persistent Step 2 Status Banners for Pending / Manual Review / Failed / Rejected */}
+                {(currentVerificationStatus === "manual_review_requested" ||
+                  currentVerificationStatus === "pending" ||
+                  currentVerificationStatus === "under_review") && (
+                  <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <Clock className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                      <div className="space-y-0.5 text-xs">
+                        <div className="font-bold text-foreground">
+                          {currentVerificationStatus === "manual_review_requested"
+                            ? "Manual Review Pending Administrative Approval"
+                            : "Verification Pending Review"}
+                        </div>
+                        <p className="text-muted-foreground leading-relaxed">
+                          Your verification request is under review. Profile completion (Step 3) will unlock automatically once an authorized reviewer approves your verification.
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => refreshUserSession()}
+                      leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                      className="shrink-0"
+                    >
+                      Refresh Status
+                    </Button>
+                  </div>
+                )}
+
+                {(currentVerificationStatus === "rejected" ||
+                  currentVerificationStatus === "verification_failed" ||
+                  currentVerificationStatus === "needs_information") && (
+                  <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-start gap-3">
+                    <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                    <div className="space-y-1 text-xs">
+                      <div className="font-bold text-foreground">
+                        {currentVerificationStatus === "rejected"
+                          ? "Verification Rejected — Action Required"
+                          : currentVerificationStatus === "needs_information"
+                          ? "Additional Documentation Requested"
+                          : "Automated Verification Unsuccessful"}
+                      </div>
+                      <p className="text-muted-foreground leading-relaxed">
+                        {verifRequest?.rejectionReason ||
+                          verifRequest?.adminNotes ||
+                          failureReason ||
+                          "Your previous verification did not pass. Please upload a valid institutional document below to continue."}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
                 {/* Heading & Supporting Text */}
                 <div className="space-y-2">
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 text-xs font-semibold">
@@ -990,7 +1095,7 @@ function OnboardingContent() {
         {/* ========================================================================= */}
         {/* STEP 2 SUB-STEP: Personal Email Entry for Student ID Card Option */}
         {/* ========================================================================= */}
-        {currentView === "verify_personal_email" && (
+        {enforcedView === "verify_personal_email" && (
           <form onSubmit={handlePersonalEmailSubmit} className="space-y-6">
             <div className="p-6 sm:p-8 rounded-2xl bg-card border border-border shadow-xs space-y-6">
               <div className="space-y-2">
@@ -1074,7 +1179,7 @@ function OnboardingContent() {
         {/* ========================================================================= */}
         {/* STEP 3: Complete Profile (Happens AFTER verification) */}
         {/* ========================================================================= */}
-        {currentView === "profile" && (
+        {enforcedView === "profile" && isStudentVerificationApproved(student) && (
           <form onSubmit={handleSaveProfileStep} className="space-y-6">
             <div className="p-6 sm:p-8 rounded-2xl bg-card border border-border shadow-xs space-y-6">
               {/* Context Banner */}
@@ -1487,7 +1592,9 @@ function OnboardingContent() {
         {/* ========================================================================= */}
         {/* STEP 4: Completion Overview & Administrative Verification Status */}
         {/* ========================================================================= */}
-        {currentView === "overview" && (
+        {enforcedView === "overview" &&
+          isStudentVerificationApproved(student) &&
+          isProfileStepCompleted(student) && (
           <div className="space-y-6">
             <div className="p-6 sm:p-8 rounded-2xl bg-card border border-border shadow-xs space-y-6">
               {/* Status Header */}

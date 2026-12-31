@@ -50,7 +50,7 @@ export function middleware(request: NextRequest) {
   }
 
   const hasValidAuth = Boolean(token && payload);
-  const role = payload && payload.role ? normalizeRole(payload.role) : 'STUDENT';
+  const role = payload && payload.role ? normalizeRole(payload.role) : null;
 
   const isProtectedPath =
     path.startsWith('/dashboard') ||
@@ -72,21 +72,9 @@ export function middleware(request: NextRequest) {
     return response;
   }
 
-  // Handle authenticated users on landing page '/'
-  if (path === '/' && hasValidAuth) {
-    if (role === 'PLATFORM_ADMIN') {
-      return NextResponse.redirect(new URL('/admin', request.url));
-    }
-    if (role === 'COLLEGE_ADMIN') {
-      return NextResponse.redirect(new URL('/college/dashboard', request.url));
-    }
-    if (role === 'RECRUITER') {
-      return NextResponse.redirect(new URL('/dashboard/recruiter', request.url));
-    }
-    if (role === 'VERIFICATION_OFFICER') {
-      return NextResponse.redirect(new URL('/admin/verification', request.url));
-    }
-    return NextResponse.redirect(new URL('/dashboard', request.url));
+  // Public routes (including '/') remain accessible without forced redirect to /dashboard or /onboarding
+  if (path === '/') {
+    return NextResponse.next();
   }
 
   // Route Guard Logic for authenticated users
