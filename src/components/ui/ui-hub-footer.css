@@ -1,0 +1,173 @@
+/* Scoped styles for the MIT-licensed UI HUB Footer, adapted to CommandSkill. */
+.vfoot {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  background: #08090e;
+  color: #f4f7ff;
+  border-top: 1px solid #242936;
+  color-scheme: dark;
+  scroll-margin-top: 72px;
+}
+.vfoot-bg {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 52% 75%, #172958 0%, #0c1326 32%, transparent 72%), #08090e;
+}
+.vfoot::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgb(8 9 14 / 88%) 0%, rgb(8 9 14 / 76%) 45%, rgb(8 9 14 / 40%) 72%, rgb(8 9 14 / 82%) 100%);
+}
+.vfoot-wrap {
+  position: relative;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 56px 16px 24px;
+}
+.vfoot-top {
+  display: grid;
+  gap: 36px;
+  align-items: start;
+  padding-bottom: 30px;
+}
+.vfoot-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #f4f7ff;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  text-decoration: none;
+}
+.vfoot-brand-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: #3b82f6;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+}
+.vfoot-pitch {
+  max-width: 340px;
+  margin: 14px 0 0;
+  color: #c7d2e5;
+  font-size: 14px;
+  line-height: 1.75;
+}
+.vfoot-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px 16px;
+  min-width: 0;
+}
+.vfoot-col h2 {
+  margin: 0 0 10px;
+  color: #f4f7ff;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+.vfoot-col ul {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vfoot-col a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: #c7d2e5;
+  font-size: 14px;
+  line-height: 1.5;
+  text-decoration: none;
+  transition: color 150ms ease;
+}
+.vfoot a:hover { color: #fff; }
+.vfoot a:focus-visible {
+  outline: 2px solid #82b5ff;
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+.vfoot-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(94px, 16vw, 210px);
+  border-top: 1px solid rgb(173 195 237 / 16%);
+  overflow: hidden;
+  margin: 6px 0 0;
+}
+.vfoot-wordmark-fallback {
+  color: #dce8ff;
+  font-size: clamp(38px, 10.5vw, 148px);
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -0.06em;
+  white-space: nowrap;
+  user-select: none;
+  background: linear-gradient(180deg, #f4f7ff, #94a7d3 58%, #52649415);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.vfoot-bottom {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 17px;
+  border-top: 1px solid rgb(173 195 237 / 16%);
+  color: #aebbd1;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.vfoot-bottom-actions,
+.vfoot-bottom-actions nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+}
+.vfoot-back-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #d8e3f7;
+  text-decoration: none;
+}
+@media (min-width: 640px) {
+  .vfoot-wrap { padding: 64px 24px 24px; }
+  .vfoot-cols { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+  .vfoot-top { padding-bottom: 38px; }
+  .vfoot-bottom { flex-direction: row; align-items: center; }
+}
+@media (max-width: 899px) {
+  .vfoot::before {
+    background: linear-gradient(180deg, rgb(8 9 14 / 88%) 0%, rgb(8 9 14 / 80%) 64%, rgb(8 9 14 / 54%) 85%, rgb(8 9 14 / 82%) 100%);
+  }
+}
+@media (min-width: 900px) {
+  .vfoot-top { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.6fr); gap: 52px; }
+}
+@media (min-width: 1280px) {
+  .vfoot-wrap { padding-inline: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vfoot a { transition: none; }
+  .vfoot-stage canvas { pointer-events: none; }
+}

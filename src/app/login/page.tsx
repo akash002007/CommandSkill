@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Sparkles, ArrowRight, Lock, Mail, UserCheck, Briefcase, GraduationCap, Building2, ArrowLeft, Loader2 } from "lucide-react";
@@ -26,6 +26,12 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [demoLoadingRole, setDemoLoadingRole] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
+
+  useEffect(() => {
+    const requestedRole = new URLSearchParams(window.location.search).get("role");
+    if (requestedRole === "college") setRole("COLLEGE_ADMIN");
+    else if (requestedRole === "recruiter") setRole("recruiter");
+  }, []);
 
   const handleQuickFill = (fillRole: UserRole) => {
     setErrorMsg("");

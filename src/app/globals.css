@@ -742,3 +742,8 @@
 
 
 
+
+/* Keep landing-page anchor destinations clear of the fixed navigation. */
+.landing-content :is(#career-dna-hero, #experience, #features, #internships, #communities, #career) {
+  scroll-margin-top: 4.5rem;
+}

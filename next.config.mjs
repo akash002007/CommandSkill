@@ -19,7 +19,7 @@ const createNextConfig = (phase) => ({
       headers: [
         {
           key: "Cache-Control",
-          value: "public, max-age=31536000, immutable",
+          value: phase === PHASE_DEVELOPMENT_SERVER ? "no-store" : "public, max-age=31536000, immutable",
         },
       ],
     },

@@ -1,103 +1,52 @@
-"use client";
-
-import React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowRight, CheckCircle2, Users, ShieldCheck } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
-import { ShinyCTA } from "@/components/ui/ShinyCTA";
-import { AtmosphericBackground } from "@/components/ui/AtmosphericBackground";
+import { ArrowDown, ArrowRight, BriefcaseBusiness, Fingerprint, UsersRound } from "lucide-react";
 import { ProductPreview } from "./ProductPreview";
 
+const pillars = [
+  { label: "Evidence-backed profiles", icon: Fingerprint },
+  { label: "Internship discovery", icon: BriefcaseBusiness },
+  { label: "Student communities", icon: UsersRound },
+];
+
 export function HeroSection() {
-  const router = useRouter();
-
   return (
-    <section className="relative pt-32 pb-20 sm:pt-40 sm:pb-28 overflow-hidden bg-background text-foreground animate-fade-in">
-      {/* Sophisticated light mode atmospheric background */}
-      <AtmosphericBackground
-        variant="hero"
-        showPattern={true}
-        showNetwork={true}
-        showRings={true}
-        className="absolute inset-0 h-full -z-10"
+    <section aria-labelledby="hero-heading" className="relative isolate overflow-hidden bg-background pt-[112px] pb-14 sm:pt-32 sm:pb-16 lg:pt-[124px] lg:pb-14">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_80%_35%,rgba(37,99,235,0.08),transparent_60%)] dark:bg-[radial-gradient(ellipse_at_80%_35%,rgba(59,130,246,0.10),transparent_60%)]"
       />
-
-      {/* Floating Ambient Intelligence Signals (Desktop) */}
-      <div className="hidden lg:block absolute top-36 left-8 xl:left-16 animate-float-node pointer-events-none -z-10" aria-hidden="true">
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-card/75 backdrop-blur-md border border-blue-500/20 shadow-xs text-xs font-semibold text-muted-foreground">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="text-foreground">Live Evidence Ingestion</span>
-        </div>
-      </div>
-      <div className="hidden lg:block absolute top-48 right-8 xl:right-16 animate-float-node pointer-events-none -z-10 [animation-delay:2s]" aria-hidden="true">
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-card/75 backdrop-blur-md border border-blue-500/20 shadow-xs text-xs font-semibold text-muted-foreground">
-          <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
-          <span className="text-foreground">Deterministic Career DNA</span>
-        </div>
-      </div>
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 relative z-10">
-        <div className="text-center max-w-3xl mx-auto flex flex-col items-center">
-          {/* Subtle Glassmorphic Badge */}
-          <div className="mb-6">
-            <div className="inline-flex items-center gap-2 py-1.5 px-4 rounded-full bg-card/85 dark:bg-card/60 backdrop-blur-md border border-blue-500/25 shadow-xs text-xs sm:text-sm font-semibold text-blue-600 dark:text-blue-400">
-              <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
-              <span>Next-Gen Career Platform for Students</span>
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 xl:px-8">
+        <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-8 xl:gap-12">
+          <div className="mx-auto max-w-2xl text-center lg:mx-0 lg:text-left">
+            <p className="mb-5 text-xs font-semibold tracking-wide text-blue-700 dark:text-blue-400 sm:text-sm">
+              The career platform for university students
+            </p>
+            <h1 id="hero-heading" className="text-[clamp(2.125rem,5.5vw,4rem)] font-extrabold leading-[1.12] tracking-tight text-foreground lg:text-[clamp(2.5rem,4vw,3.75rem)]">
+              Build your career.{" "}
+              <span className="block text-blue-700 dark:text-blue-400">Prove your skills.</span>
+            </h1>
+            <p className="mx-auto mt-5 max-w-xl text-base leading-[1.75] text-muted-foreground sm:text-lg lg:mx-0">
+              Turn your projects and skills into an evidence-backed Career DNA profile. Find relevant internships, track your applications and connect with other student builders.
+            </p>
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center lg:justify-start">
+              <Link href="/signup" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                Join as student <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+              </Link>
+              <a href="#career-dna-hero" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-border bg-card/60 px-5 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                Explore Career DNA <ArrowDown aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
+              </a>
             </div>
           </div>
-
-          {/* Headline */}
-          <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-foreground leading-[1.1]">
-            The Professional Network Built For{" "}
-            <span className="text-gradient">Ambitious Students</span>
-          </h1>
-
-          {/* Supporting Description */}
-          <p className="mt-6 text-base sm:text-xl text-muted-foreground max-w-2xl leading-relaxed">
-            Discover top-tier internships, showcase verified projects, collaborate in peer developer communities, and manage your entire application pipeline in one modern workspace.
-          </p>
-
-          {/* CTA Buttons */}
-          <div className="mt-8 flex flex-col sm:flex-row items-center gap-3.5 w-full sm:w-auto">
-            <ShinyCTA
-              className="w-full sm:w-auto text-base shadow-lg shadow-blue-600/20"
-              onClick={() => router.push("/signup")}
-            >
-              Join CommandSkill Free <ArrowRight className="w-4 h-4" />
-            </ShinyCTA>
-            <Button
-              variant="secondary"
-              size="lg"
-              className="w-full sm:w-auto h-13 px-7 text-base border-border/80"
-              onClick={() => router.push("/login")}
-            >
-              Explore Demo Dashboard
-            </Button>
-          </div>
-
-          {/* Social Proof / Stats Badges */}
-          <div className="mt-10 flex flex-wrap items-center justify-center gap-6 sm:gap-10 text-xs sm:text-sm text-muted-foreground">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-              <span>10,000+ Verified Internships</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-blue-500" />
-              <span>Zero Spam or Ghost Jobs</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-blue-500" />
-              <span>500+ University Clubs</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Product Preview Mockup */}
-        <div className="mt-14 sm:mt-20">
           <ProductPreview />
         </div>
+        <ul aria-label="Platform capabilities" className="mt-9 grid gap-4 border-t border-border pt-5 sm:mt-10 sm:grid-cols-3 sm:gap-3">
+          {pillars.map(({ label, icon: Icon }) => (
+            <li key={label} className="flex items-center justify-center gap-2.5 text-sm font-medium text-muted-foreground sm:justify-start lg:justify-center">
+              <Icon aria-hidden="true" className="h-[18px] w-[18px] shrink-0 text-blue-700 dark:text-blue-400" />
+              {label}
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -39,6 +39,12 @@ export default function SignupPage() {
   const { success, error: toastError } = useToast();
 
   const [role, setRole] = useState<UserRole>("student");
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("role") === "recruiter") {
+      setRole("recruiter");
+    }
+  }, []);
 
   // Recruiter Wizard Step: 1 | 2 | 3 | 4 | 5
   const [currentStep, setCurrentStep] = useState<number>(1);

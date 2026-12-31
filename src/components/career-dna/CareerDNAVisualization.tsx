@@ -1,212 +1,102 @@
 "use client";
 
-import React, { useState } from "react";
-import {
-  Github,
-  FolderGit2,
-  BookOpen,
-  Award,
-  Code2,
-  Trophy,
-  Briefcase,
-  Globe,
-  Dna,
-  CheckCircle2,
-  TrendingUp,
-  ArrowRight,
-  ShieldCheck,
-  Zap,
-} from "lucide-react";
-import { Card } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
+import { useState } from "react";
+import { CodeXml, Database, FlaskConical, Github, MousePointerClick, Target } from "lucide-react";
+import { getCareerDNAScoreRating } from "./career-dna-dimensions";
+import { SkillHelix } from "./SkillHelix";
+import styles from "./CareerDNAVisualization.module.css";
+
+// This is the same illustrative student as the landing-page workspace preview.
+const profile = { name: "Alex Rivera", score: 84, focus: "Full-stack development" };
+const skills = [
+  {
+    label: "Frontend", icon: CodeXml, title: "Frontend development",
+    technologies: ["React", "TypeScript", "Next.js"],
+    repository: "campus-events",
+    evidence: "Alex built a searchable events calendar with reusable React components and typed filters.",
+    next: "Add keyboard navigation to the date picker so students can use it without a mouse.",
+  },
+  {
+    label: "Backend", icon: Database, title: "Backend development",
+    technologies: ["Python", "FastAPI", "PostgreSQL"],
+    repository: "study-room-api",
+    evidence: "Alex built a booking API that checks room availability and stores reservations in PostgreSQL.",
+    next: "Prevent double bookings when two students reserve the same room at once.",
+  },
+  {
+    label: "Testing", icon: FlaskConical, title: "Automated testing",
+    technologies: ["Jest", "Testing Library"],
+    repository: "campus-events",
+    evidence: "Alex tested date filters and empty search results. The sign-up flow still lacks test coverage.",
+    next: "Write a test for a full event and run it on every pull request with GitHub Actions.",
+  },
+];
 
 export function CareerDNAVisualization() {
-  const [activeStep, setActiveStep] = useState<number>(2); // Default selected evidence step
-
-  const steps = [
-    { label: "REAL WORK", icon: FolderGit2 },
-    { label: "EVIDENCE", icon: ShieldCheck },
-    { label: "CAREER DNA", icon: Dna },
-    { label: "CAREER SCORE", icon: Trophy },
-    { label: "BETTER MATCH", icon: CheckCircle2 },
-  ];
-
-  const evidenceSources = [
-    { id: "github", label: "GitHub Repositories", icon: Github, active: true, tag: "Connected" },
-    { id: "projects", label: "Project Intelligence", icon: FolderGit2, active: true, tag: "Analyzed" },
-    { id: "coursework", label: "Academic Coursework", icon: BookOpen, active: false, tag: "Coming Next" },
-    { id: "certifications", label: "Verified Certifications", icon: Award, active: false, tag: "Planned" },
-    { id: "coding", label: "LeetCode & Codeforces", icon: Code2, active: false, tag: "Coming Next" },
-    { id: "hackathons", label: "Hackathon Builds", icon: Trophy, active: false, tag: "Planned" },
-    { id: "internships", label: "Work & Internships", icon: Briefcase, active: false, tag: "Planned" },
-    { id: "portfolio", label: "Portfolio Assets", icon: Globe, active: false, tag: "Planned" },
-  ];
+  const [selected, setSelected] = useState(0);
+  const skill = skills[selected];
 
   return (
-    <div className="space-y-8">
-      {/* 5-Step Visual Flow Header */}
-      <div className="p-3 sm:p-4 rounded-2xl bg-card/90 backdrop-blur-md border border-border/80 shadow-[0_2px_10px_-2px_rgba(15,23,42,0.04)] max-w-4xl mx-auto overflow-x-auto">
-        <div className="flex items-center justify-between min-w-[500px] gap-2">
-          {steps.map((step, idx) => {
-            const Icon = step.icon;
-            const isCurrent = idx <= activeStep;
-            return (
-              <React.Fragment key={step.label}>
-                <button
-                  type="button"
-                  onClick={() => setActiveStep(idx)}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all text-xs font-bold ${
-                    isCurrent
-                      ? "bg-blue-600 text-white shadow-xs shadow-blue-600/30"
-                      : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{step.label}</span>
-                </button>
-                {idx < steps.length - 1 && (
-                  <span className="text-muted-foreground/60 text-xs font-bold">→</span>
-                )}
-              </React.Fragment>
-            );
-          })}
+    <div className={styles.explorer}>
+      <div className={styles.preview}>
+        <div className={styles.identity}>
+          <span className={styles.avatar} aria-hidden="true">AR</span>
+          <div>
+            <p className="text-[15px] font-semibold tracking-tight">{profile.name}</p>
+            <p className={styles.caption}>{profile.focus}</p>
+          </div>
+          <span className={styles.sample}>Sample profile</span>
         </div>
+        <div className={styles.plot} role="group" aria-label="Explore a skill">
+          <SkillHelix active={selected} />
+          {skills.map(({ label, icon: Icon }, index) => (
+            <button
+              key={label}
+              type="button"
+              className={styles.pin}
+              aria-pressed={index === selected}
+              aria-controls="career-dna-evidence"
+              onClick={() => setSelected(index)}
+            >
+              <Icon aria-hidden="true" size={16} />
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className={styles.hint}>
+          <MousePointerClick size={16} aria-hidden="true" />
+          Select a skill to see the project behind it
+        </p>
       </div>
 
-      {/* Main Interactive Product Showcase */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* Left Column: Verified Evidence Sources */}
-        <div className="lg:col-span-4 space-y-3 flex flex-col justify-between">
+      <div className={styles.insights}>
+        <div className={styles.summary}>
+          <div className={styles.score} role="meter" aria-label="Sample Career Score" aria-valuenow={profile.score} aria-valuemin={0} aria-valuemax={100}
+            style={{ backgroundImage: `conic-gradient(var(--score-color) ${profile.score}%, var(--border) 0)` }}>
+            <span>{profile.score}</span>
+          </div>
           <div>
-            <span className="text-[10px] font-bold text-blue-500 uppercase tracking-widest block mb-1">
-              Step 1 &amp; 2 • Work &amp; Evidence Sources
-            </span>
-            <h3 className="text-base font-bold text-foreground">Multi-Source Evidence Pipeline</h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Select an evidence source to preview verified technical signals.
+            <p className="text-base font-semibold tracking-tight">Career Score <span className={styles.caption}>/ 100</span></p>
+            <p className="mt-0.5 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+              {getCareerDNAScoreRating(profile.score).label}
             </p>
-          </div>
-
-          <div className="grid grid-cols-1 gap-2 pt-2">
-            {evidenceSources.map((source) => {
-              const Icon = source.icon;
-              return (
-                <div
-                  key={source.id}
-                  className={`p-3 rounded-xl border text-xs flex items-center justify-between transition-all cursor-pointer ${
-                    source.active
-                      ? "bg-blue-500/10 border-blue-500/30 text-foreground shadow-xs"
-                      : "bg-card/70 border-border/60 text-muted-foreground hover:border-border hover:bg-card"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${source.active ? "bg-blue-500 text-white" : "bg-muted text-muted-foreground"}`}>
-                      <Icon className="w-3.5 h-3.5" />
-                    </div>
-                    <span className="font-bold text-foreground">{source.label}</span>
-                  </div>
-                  <Badge variant={source.active ? "emerald" : "secondary"} size="sm" className="text-[10px]">
-                    {source.tag}
-                  </Badge>
-                </div>
-              );
-            })}
           </div>
         </div>
 
-        {/* Center Column: Career DNA AI Processing Layer */}
-        <div className="lg:col-span-3 flex flex-col items-center justify-center p-6 rounded-2xl bg-gradient-to-b from-blue-50/80 via-card to-card dark:from-blue-950/20 dark:via-card dark:to-card border border-blue-500/25 dark:border-blue-500/20 shadow-[0_4px_24px_-4px_rgba(37,99,235,0.07)] dark:shadow-none text-center space-y-4 relative overflow-hidden">
-          <div className="absolute inset-0 bg-blue-500/5 blur-2xl pointer-events-none" />
-          
-          <div className="w-16 h-16 rounded-3xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-500 relative z-10 shadow-lg shadow-blue-500/15 animate-pulse">
-            <Dna className="w-8 h-8" />
-          </div>
-
-          <div className="space-y-1 relative z-10">
-            <Badge variant="purple" size="sm" className="font-semibold text-[10px]">
-              <Zap className="w-3 h-3 mr-1" /> Deterministic Intelligence
-            </Badge>
-            <h4 className="text-sm font-bold text-foreground pt-1">Career DNA AI Engine</h4>
-            <p className="text-[11px] text-muted-foreground leading-relaxed max-w-xs">
-              Analyzing verified code evidence, repo topics, languages &amp; architecture...
-            </p>
-          </div>
-
-          <div className="w-full space-y-2 relative z-10 pt-2 border-t border-border/50 text-[10px] text-muted-foreground">
-            <div className="flex justify-between items-center">
-              <span>Code Evidence Weight:</span>
-              <span className="font-bold text-emerald-500">1.0 (Strong)</span>
+        <div id="career-dna-evidence" aria-live="polite" aria-atomic="true">
+          <div className={styles.detail} key={skill.label}>
+            <h3 className="text-[22px] font-bold leading-tight tracking-tight">{skill.title}</h3>
+            <ul aria-label="Technologies" className={styles.tools}>
+              {skill.technologies.map(tool => <li key={tool}>{tool}</li>)}
+            </ul>
+            <p className={styles.source}><Github aria-hidden="true" size={16} />{skill.repository}</p>
+            <p className={styles.body}>{skill.evidence}</p>
+            <div className={styles.next}>
+              <h4 className="flex items-center gap-2 text-sm font-semibold text-blue-700 dark:text-blue-300">
+                <Target aria-hidden="true" size={16} />Suggested next step
+              </h4>
+              <p className={styles.body}>{skill.next}</p>
             </div>
-            <div className="flex justify-between items-center">
-              <span>Scoring Model:</span>
-              <span className="font-bold text-foreground">Deterministic v1.0</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column: Career DNA Profile Result */}
-        <div className="lg:col-span-5 p-5 rounded-2xl bg-card border border-border/80 space-y-4 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.04)] flex flex-col justify-between">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between pb-3 border-b border-border/40">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                <span className="font-bold text-xs text-foreground">Verified Career DNA Result</span>
-              </div>
-              <Badge variant="purple" size="sm" className="font-semibold">
-                Student Profile
-              </Badge>
-            </div>
-
-            {/* Score & Rating */}
-            <div className="flex items-center justify-between p-3 rounded-xl bg-blue-500/10 border border-blue-500/20">
-              <div>
-                <span className="text-[10px] font-bold text-blue-500 uppercase tracking-wider block">Career Score</span>
-                <div className="flex items-baseline gap-1 mt-0.5">
-                  <span className="text-2xl font-extrabold text-foreground">84</span>
-                  <span className="text-xs text-muted-foreground font-semibold">/ 100</span>
-                </div>
-              </div>
-              <div className="text-right">
-                <Badge variant="emerald" size="sm" className="font-bold text-xs">
-                  Strong Candidate
-                </Badge>
-                <span className="text-[10px] text-muted-foreground block mt-1">95% Confidence</span>
-              </div>
-            </div>
-
-            {/* Primary Strength */}
-            <div className="space-y-1 text-xs">
-              <span className="text-muted-foreground font-semibold">Primary Demonstrated Strength:</span>
-              <p className="font-bold text-blue-600 dark:text-blue-400">Full-Stack Web Development</p>
-            </div>
-
-            {/* Verified Skills */}
-            <div className="space-y-1.5 text-xs">
-              <span className="text-muted-foreground font-semibold block">Verified Skills Evidence:</span>
-              <div className="flex flex-wrap gap-1">
-                {["TypeScript", "React", "Next.js", "Python", "PostgreSQL"].map((skill) => (
-                  <span
-                    key={skill}
-                    className="px-2 py-0.5 rounded-md bg-muted text-foreground font-semibold text-[11px] border border-border/60"
-                  >
-                    {skill}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            {/* Next Best Action */}
-            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700 dark:text-amber-300 space-y-1">
-              <span className="font-bold block text-[10px] uppercase tracking-wider text-amber-500">Next Best Action:</span>
-              <p className="text-[11px]">Add automated testing (Jest) &amp; CI/CD evidence to boost engineering score.</p>
-            </div>
-          </div>
-
-          <div className="pt-2 text-[10px] text-muted-foreground flex items-center justify-between border-t border-border/40">
-            <span className="flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3 text-emerald-500" /> Evidence Audit Trail Verified
-            </span>
-            <span className="font-semibold text-blue-500">CommandSkill Engine</span>
           </div>
         </div>
       </div>
