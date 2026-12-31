@@ -1,3 +1,5 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { studentFeatureDenial } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getConversationsForRole,
@@ -6,7 +8,9 @@ import {
   normalizeUserRole,
 } from "@/lib/messaging-engine";
 
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
+  const denial = await studentFeatureDenial(req);
+  if (denial) return denial;
   try {
     const { searchParams } = new URL(req.url);
     const roleParam = searchParams.get("role") || "STUDENT";
@@ -29,7 +33,9 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
+  const denial = await studentFeatureDenial(req);
+  if (denial) return denial;
   try {
     const body = await req.json();
     const { conversationId, content, user } = body;
@@ -63,3 +69,6 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const GET = withWorkspace(handleGET);
+export const POST = withWorkspace(handlePOST);

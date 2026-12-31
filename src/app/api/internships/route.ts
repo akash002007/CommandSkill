@@ -1,3 +1,5 @@
+import { internshipActions } from "@/lib/internship-actions";
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import {
   createSupabaseServerClient,
@@ -6,11 +8,10 @@ import {
 } from "@/lib/supabase/server";
 import {
   SEEDED_INTERNSHIPS,
-  localSavedInternships,
-  localAppliedInternships,
   InternshipRow,
 } from "@/lib/supabase/mock-data";
-import { defaultStudentUser } from "@/data/mock-users";
+import { ServerStore } from "@/lib/server-store";
+import { isDemoWorkspace } from "@/lib/workspace-scope";
 
 function calculateMatchPercentage(internshipSkills: string[], studentSkills: string[]): number {
   if (!internshipSkills || internshipSkills.length === 0) return 85;
@@ -28,7 +29,7 @@ function calculateMatchPercentage(internshipSkills: string[], studentSkills: str
   return Math.min(100, Math.round(basePercentage + skillMatchPercentage));
 }
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     // 1. Enforce Supabase Auth session and strictly validate STUDENT role
     const auth = await getAuthenticatedStudent(request);
@@ -40,6 +41,7 @@ export async function GET(request: NextRequest) {
     }
 
     const studentId = auth.student.id;
+    const { localSavedInternships, localAppliedInternships } = internshipActions(studentId);
 
     // 2. Parse query parameters
     const { searchParams } = new URL(request.url);
@@ -51,7 +53,7 @@ export async function GET(request: NextRequest) {
     // 3. Query Supabase PostgreSQL only when Supabase is configured (avoids placeholder DNS timeout)
     let fetchedInternships: any[] | null = null;
 
-    if (isSupabaseConfigured()) {
+    if (!isDemoWorkspace() && isSupabaseConfigured()) {
       try {
         const supabase = await createSupabaseServerClient();
         // Build dynamic Supabase PostgreSQL query
@@ -109,8 +111,8 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // 4. Fallback to SEEDED_INTERNSHIPS if Supabase returned null or failed
-    let rows: any[] = fetchedInternships || SEEDED_INTERNSHIPS;
+    // 4. Only demo sessions may use sample listings
+    let rows: any[] = isDemoWorkspace() ? SEEDED_INTERNSHIPS : (fetchedInternships || []);
 
     // Apply filters in memory if using fallback data or tab is 'saved'
     if (!fetchedInternships) {
@@ -151,7 +153,7 @@ export async function GET(request: NextRequest) {
     }
 
     // 5. Format results and attach user-specific isSaved & hasApplied flags
-    const studentSkills = studentId ? defaultStudentUser.skills || [] : [];
+    const studentSkills = ServerStore.getStudentProfileById(studentId)?.skills || [];
     const studentSkillsLowerSet = new Set(studentSkills.map((s) => s.toLowerCase()));
 
     const formatted = rows
@@ -243,3 +245,5 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
+
+export const GET = withWorkspace(handleGET);

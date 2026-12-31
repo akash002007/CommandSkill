@@ -1,28 +1,13 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 import { getAuthenticatedStudent } from "@/lib/supabase/server";
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
-    let studentId = "student_01";
-
-    try {
-      const auth = await getAuthenticatedStudent(req);
-      if (auth.student?.id) {
-        studentId = auth.student.id;
-      }
-    } catch {
-      // Fallback to body or query
-    }
-
-    try {
-      const body = await req.json();
-      if (body.studentId) {
-        studentId = body.studentId;
-      }
-    } catch {
-      // Body may be empty
-    }
+    const auth = await getAuthenticatedStudent(req);
+    if (!auth.student) return NextResponse.json({ error: auth.error }, { status: auth.status || 401 });
+    const studentId = auth.student.id;
 
     const result = ServerStore.resetVerificationForResubmission(studentId);
     if (!result.success) {
@@ -48,3 +33,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = withWorkspace(handlePOST);

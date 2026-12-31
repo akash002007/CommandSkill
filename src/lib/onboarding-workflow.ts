@@ -1,3 +1,4 @@
+import { isDemoAccount } from "./demo-accounts";
 import type { StudentProfile, VerificationStatus } from "@/types";
 
 /**
@@ -95,17 +96,22 @@ export function getVerificationStepState(
   return "NOT_STARTED";
 }
 
-/**
- * Determines whether Step 3 (Profile Completion) is genuinely completed.
- * Cannot be true unless Step 2 (Verification) is also approved.
- */
+// A submitted manual review permits setup, never verified feature access.
+export function canContinueStudentSetup(
+  student: Pick<StudentProfile, "verificationStatus"> | null | undefined
+): boolean {
+  return isStudentVerificationApproved(student) ||
+    student?.verificationStatus === "manual_review_requested" ||
+    student?.verificationStatus === "under_review";
+}
+
 export function isProfileStepCompleted(
   student:
     | Pick<StudentProfile, "verificationStatus" | "onboardingCompleted" | "accountStatus">
     | null
     | undefined
 ): boolean {
-  if (!student || !isStudentVerificationApproved(student)) {
+  if (!student || !canContinueStudentSetup(student)) {
     return false;
   }
   return student.onboardingCompleted === true;
@@ -130,14 +136,14 @@ export function getOnboardingStepStates(
   }
 
   const step2 = getVerificationStepState(student.verificationStatus);
-  const step2Approved = step2 === "COMPLETED";
+  const setupAllowed = canContinueStudentSetup(student);
   const step3Completed = isProfileStepCompleted(student);
 
   return {
     step1: "COMPLETED",
     step2,
-    step3: !step2Approved ? "BLOCKED" : step3Completed ? "COMPLETED" : "IN_PROGRESS",
-    step4: !step2Approved || !step3Completed ? "BLOCKED" : "COMPLETED",
+    step3: !setupAllowed ? "BLOCKED" : step3Completed ? "COMPLETED" : "IN_PROGRESS",
+    step4: !setupAllowed || !step3Completed ? "BLOCKED" : "COMPLETED",
   };
 }
 
@@ -147,21 +153,26 @@ export function getOnboardingStepStates(
  */
 export function resolveAllowedOnboardingView(
   student:
-    | Pick<StudentProfile, "verificationStatus" | "onboardingCompleted" | "accountStatus">
+    | (Pick<StudentProfile, "verificationStatus" | "onboardingCompleted" | "accountStatus"> & { id?: string })
     | null
     | undefined,
   requestedStep?: RequestedOnboardingStep,
   currentSubView?: OnboardingView
 ): OnboardingView {
-  // Rule 1: Unverified students MUST remain on Step 2 regardless of query params.
-  if (!isStudentVerificationApproved(student)) {
+  if (!canContinueStudentSetup(student)) {
     if (currentSubView === "verify_personal_email") {
       return "verify_personal_email";
     }
     return "verify_options";
   }
 
-  // Rule 2: Verified students who haven't completed their profile MUST remain on Step 3.
+  // The old URL can still be active when the review response updates the session.
+  // Resume profile setup even on a reload of that URL.
+  if (requestedStep === "verification" && !isDemoAccount(student?.id) &&
+      !isStudentVerificationApproved(student)) {
+    return "profile";
+  }
+
   if (!isProfileStepCompleted(student)) {
     if (requestedStep === "verification") {
       return "verify_options";
@@ -169,7 +180,6 @@ export function resolveAllowedOnboardingView(
     return "profile";
   }
 
-  // Rule 3: Verified AND profile-completed students can view Step 4 (or edit Step 3 if requested).
   if (requestedStep === "profile") {
     return "profile";
   }
@@ -192,7 +202,7 @@ export function getDashboardOnboardingRedirect(
   if (!student) {
     return "/login";
   }
-  if (!isStudentVerificationApproved(student)) {
+  if (!canContinueStudentSetup(student)) {
     return "/onboarding?step=verification";
   }
   if (!isProfileStepCompleted(student)) {
@@ -203,7 +213,7 @@ export function getDashboardOnboardingRedirect(
 
 /**
  * Backend transition guard for StudentProfile updates.
- * Prevents completing profile/onboarding when Step 2 verification is not approved.
+ * Prevents completing profile/onboarding until verification or manual review submission.
  */
 export function validateProfileCompletionTransition(
   existingStudent: Pick<StudentProfile, "verificationStatus"> | null | undefined,
@@ -219,11 +229,11 @@ export function validateProfileCompletionTransition(
   }
 
   // Never trust frontend-provided verificationStatus in updates; check persisted state.
-  if (!isStudentVerificationApproved(existingStudent)) {
+  if (!canContinueStudentSetup(existingStudent)) {
     return {
       allowed: false,
       error:
-        "Student verification must be approved before completing profile or onboarding.",
+        "Complete verification or request manual review before finishing your profile.",
       code: "VERIFICATION_REQUIRED",
     };
   }

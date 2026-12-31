@@ -1,11 +1,15 @@
+import { isDemoWorkspace } from "@/lib/workspace-scope";
+import { withWorkspace } from "@/lib/workspace-route";
+import { getAuthenticatedStudent } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 import { DocumentVerificationService } from "@/lib/document-verification-service";
 import { DocumentType, DocumentRecord, DocumentVerificationAttempt } from "@/types";
 
-export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  const studentId = searchParams.get("studentId") || "student_01";
+async function handleGET(req: NextRequest) {
+  const auth = await getAuthenticatedStudent(req);
+  if (!auth.student) return NextResponse.json({ error: auth.error }, { status: auth.status || 401 });
+  const studentId = auth.student.id;
 
   const student = ServerStore.getStudentProfileById(studentId);
   const request = ServerStore.getVerificationRequestByStudentId(studentId);
@@ -28,11 +32,13 @@ export async function GET(req: NextRequest) {
   });
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const contentType = req.headers.get("content-type") || "";
 
-    let studentId = "student_01";
+    const auth = await getAuthenticatedStudent(req);
+    if (!auth.student) return NextResponse.json({ error: auth.error }, { status: auth.status || 401 });
+    const studentId = auth.student.id;
     let verificationType = "payment_receipt";
     let personalEmail: string | undefined = undefined;
     let fileName = "document.pdf";
@@ -42,7 +48,6 @@ export async function POST(req: NextRequest) {
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await req.formData();
-      studentId = (formData.get("studentId") as string) || "student_01";
       verificationType = (formData.get("verificationType") as string) || "payment_receipt";
       personalEmail = (formData.get("personalEmail") as string) || undefined;
 
@@ -55,7 +60,6 @@ export async function POST(req: NextRequest) {
       }
     } else {
       const body = await req.json();
-      studentId = body.studentId || "student_01";
       verificationType = body.verificationType || "payment_receipt";
       personalEmail = body.personalEmail;
       fileName = body.documentName || "document.pdf";
@@ -76,13 +80,13 @@ export async function POST(req: NextRequest) {
     }
 
     // Ensure studentId / institutionalId are populated if passed in request or not yet set
-    const effectiveStudentId = student.studentId || student.institutionalId || "CSE2024012";
+    const effectiveStudentId = student.studentId || student.institutionalId || (isDemoWorkspace() ? "CSE2024012" : "");
     if (!student.studentId || !student.institutionalId) {
       ServerStore.updateStudentProfile(studentId, {
         studentId: effectiveStudentId,
         institutionalId: effectiveStudentId,
-        rollNumber: student.rollNumber || "2024CSE012",
-        enrollmentNumber: student.enrollmentNumber || "EN2024012",
+        rollNumber: student.rollNumber || (isDemoWorkspace() ? "2024CSE012" : ""),
+        enrollmentNumber: student.enrollmentNumber || (isDemoWorkspace() ? "EN2024012" : ""),
       });
       student.studentId = effectiveStudentId;
       student.institutionalId = effectiveStudentId;
@@ -208,7 +212,7 @@ export async function POST(req: NextRequest) {
       // AUTOMATIC SUCCESS: Update student profile to verified
       ServerStore.updateStudentProfile(studentId, {
         verificationStatus: "approved",
-        accountStatus: "profile_complete",
+        accountAccessStatus: "ACTIVE",
       });
 
       ServerStore.addAuditLog({
@@ -273,3 +277,6 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const GET = withWorkspace(handleGET);
+export const POST = withWorkspace(handlePOST);

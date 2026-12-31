@@ -1,11 +1,15 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { requireVerifiedStudent } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedStudent } from "@/lib/supabase/server";
 import { submitAssessmentAttempt } from "@/lib/assessment-engine";
 
-export async function POST(
+async function handlePOST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const access = await requireVerifiedStudent(request);
+  if (!access.authorized) return access.errorResponse;
   try {
     const auth = await getAuthenticatedStudent(request);
     if (!auth.student) {
@@ -35,3 +39,5 @@ export async function POST(
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
+
+export const POST = withWorkspace(handlePOST);

@@ -1,3 +1,4 @@
+import { isDemoWorkspace, scopedStore } from "./workspace-scope";
 import fs from "fs";
 import path from "path";
 import { scheduleDiskPersist } from "@/lib/disk-persist";
@@ -817,6 +818,7 @@ function initializeRecruitmentStore(): RecruitmentStoreState {
 }
 
 function ensureInternshipsAndShortlists(storeObj: RecruitmentStoreState): void {
+  if (storeObj === liveRecruitment || (!isDemoWorkspace() && !seedingDemo)) return;
   if (!storeObj.internships) {
     storeObj.internships = new Map<string, RecruiterInternship>();
   }
@@ -849,10 +851,10 @@ function ensureInternshipsAndShortlists(storeObj: RecruitmentStoreState): void {
   }
 }
 
-function loadRecruitmentStoreFromDisk(storeObj: RecruitmentStoreState): void {
+function loadRecruitmentStoreFromDisk(storeObj: RecruitmentStoreState, file = RECRUITMENT_DB_FILE): void {
   try {
-    if (!fs.existsSync(RECRUITMENT_DB_FILE)) return;
-    const raw = fs.readFileSync(RECRUITMENT_DB_FILE, "utf-8");
+    if (!fs.existsSync(file)) return;
+    const raw = fs.readFileSync(file, "utf-8");
     if (!raw.trim()) return;
     const data = JSON.parse(raw);
 
@@ -923,8 +925,10 @@ function loadRecruitmentStoreFromDisk(storeObj: RecruitmentStoreState): void {
 }
 
 function persistRecruitmentStoreToDisk(): void {
+  const demo = isDemoWorkspace();
+  const recruitmentStore = demo ? demoRecruitment : liveRecruitment;
   ensureInternshipsAndShortlists(recruitmentStore);
-  scheduleDiskPersist("recruitment", RECRUITMENT_DB_FILE, () => ({
+  scheduleDiskPersist(demo ? "recruitment" : "live-recruitment", demo ? RECRUITMENT_DB_FILE : liveRecruitmentFile, () => ({
     drives: Array.from(recruitmentStore.drives.entries()),
     stages: Array.from(recruitmentStore.stages.entries()),
     applications: Array.from(recruitmentStore.applications.entries()),
@@ -939,8 +943,22 @@ function persistRecruitmentStoreToDisk(): void {
   }));
 }
 
-export const recruitmentStore: RecruitmentStoreState =
-  globalThis.__COMMANDSKILL_RECRUITMENT_STORE__ ?? initializeRecruitmentStore();
+const liveRecruitmentFile = path.join(process.cwd(), ".data", "live-recruitment.json");
+declare global {
+  var liveRecruitmentData: RecruitmentStoreState | undefined;
+}
+const liveRecruitment: RecruitmentStoreState = globalThis.liveRecruitmentData ?? {
+  drives: new Map(), stages: new Map(), applications: new Map(), assessments: new Map(),
+  interviews: new Map(), results: new Map(), auditLogs: [], internships: new Map(), companyShortlists: new Map(),
+};
+if (!globalThis.liveRecruitmentData) {
+  loadRecruitmentStoreFromDisk(liveRecruitment, liveRecruitmentFile);
+  globalThis.liveRecruitmentData = liveRecruitment;
+}
+let seedingDemo = true;
+const demoRecruitment = globalThis.__COMMANDSKILL_RECRUITMENT_STORE__ ??= initializeRecruitmentStore();
+seedingDemo = false;
+export const recruitmentStore = scopedStore(liveRecruitment, demoRecruitment);
 
 function ensureCalendarSeedRecords(store: RecruitmentStoreState) {
   const drive1Id = "drive_swe_2026";
@@ -1111,13 +1129,9 @@ function ensureCalendarSeedRecords(store: RecruitmentStoreState) {
   store.interviews.set(drive1Id, curInterviews);
 }
 
-ensureCalendarSeedRecords(recruitmentStore);
-ensureApplicationIndexes(recruitmentStore);
-ensureInternshipsAndShortlists(recruitmentStore);
-
-if (process.env.NODE_ENV !== "production") {
-  globalThis.__COMMANDSKILL_RECRUITMENT_STORE__ = recruitmentStore;
-}
+ensureCalendarSeedRecords(demoRecruitment);
+ensureApplicationIndexes(demoRecruitment);
+ensureApplicationIndexes(liveRecruitment);
 
 // ============================================================================
 // Public Recruitment Store Accessors & Mutators
@@ -3011,7 +3025,7 @@ function buildUnifiedStudentDirectory(
   const nameUniToId = new Map<string, string>();
 
   // Seed mock directory first
-  for (const mockCand of initialMockRecruiterStudents) {
+  for (const mockCand of isDemoWorkspace() ? initialMockRecruiterStudents : []) {
     byId.set(mockCand.id, { ...mockCand });
     const dedupeKey = `${mockCand.name.trim().toLowerCase()}::${mockCand.university
       .trim()

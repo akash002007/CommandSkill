@@ -1,14 +1,17 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { requireVerifiedStudent } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedStudent } from "@/lib/supabase/server";
 import { getRecruitmentDriveById } from "@/lib/recruitment-store";
 import { evaluateCandidateEligibility } from "@/lib/eligibility-engine";
 import { ServerStore } from "@/lib/server-store";
-import { defaultStudentUser } from "@/data/mock-users";
 
-export async function POST(
+async function handlePOST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const access = await requireVerifiedStudent(request);
+  if (!access.authorized) return access.errorResponse;
   try {
     const auth = await getAuthenticatedStudent(request);
     if (!auth.student) {
@@ -30,15 +33,7 @@ export async function POST(
     }
 
     let studentProfile: any = ServerStore.getStudentProfileById(auth.student.id);
-    if (!studentProfile) {
-      studentProfile = {
-        ...defaultStudentUser,
-        id: auth.student.id,
-        name: auth.student.name || defaultStudentUser.name,
-        email: auth.student.email || defaultStudentUser.email,
-        backlogs: 0,
-      };
-    }
+    if (!studentProfile) return NextResponse.json({ error: "Student profile not found." }, { status: 404 });
 
     const mergedCandidate = {
       ...studentProfile,
@@ -57,3 +52,5 @@ export async function POST(
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
+
+export const POST = withWorkspace(handlePOST);

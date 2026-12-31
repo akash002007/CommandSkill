@@ -1,3 +1,5 @@
+import { scoreHuggingFace } from "./platform-scoring";
+import { isDemoWorkspace } from "./workspace-scope";
 import { HuggingFaceDNA } from "@/types";
 
 export interface HuggingFaceRawData {
@@ -97,6 +99,7 @@ export class HuggingFaceEngine {
     let totalLikes = 0;
     const tagCounts: Record<string, number> = {};
     const frameworkCounts: Record<string, number> = {};
+    const metrics = () => scoreHuggingFace(modelsCount, datasetsCount, spacesCount, totalLikes);
     const evidenceList: HuggingFaceDNA["evidence"] = [];
 
     // Analyze Models
@@ -117,7 +120,7 @@ export class HuggingFaceEngine {
         entity: m.id || `${username}/model`,
         skill: libraryName === "transformers" ? "Transformers & LLMs" : libraryName,
         text: `Published Hugging Face Model "${m.id}" with ${m.likes || 0} likes (${m.pipeline_tag || "ML model"})`,
-        confidence: 90,
+        confidence: isDemoWorkspace() ? 90 : metrics().confidence,
         source: "HuggingFace",
       });
     });
@@ -130,7 +133,7 @@ export class HuggingFaceEngine {
         entity: d.id || `${username}/dataset`,
         skill: "Dataset Engineering",
         text: `Published Hugging Face Dataset "${d.id}" with ${d.likes || 0} likes`,
-        confidence: 85,
+        confidence: isDemoWorkspace() ? 85 : metrics().confidence,
         source: "HuggingFace",
       });
     });
@@ -144,7 +147,7 @@ export class HuggingFaceEngine {
         entity: s.id || `${username}/space`,
         skill: `AI App Deployment (${sdk})`,
         text: `Created Interactive Hugging Face Space "${s.id}" (${sdk})`,
-        confidence: 90,
+        confidence: isDemoWorkspace() ? 90 : metrics().confidence,
         source: "HuggingFace",
       });
     });
@@ -172,21 +175,16 @@ export class HuggingFaceEngine {
     }
 
     const aiSpecializations = Array.from(aiSpecializationsSet);
-    if (aiSpecializations.length === 0) {
+    if (isDemoWorkspace() && aiSpecializations.length === 0) {
       aiSpecializations.push("Machine Learning & AI Development");
     }
 
     // Deterministic Hugging Face DNA Score (0 - 100)
     // Models = 20 pts each (max 50), Datasets = 15 pts each (max 30), Spaces = 15 pts each (max 30), Likes bonus (max 20)
-    const rawScore =
-      modelsCount * 20 +
-      datasetsCount * 15 +
-      spacesCount * 15 +
-      Math.min(totalLikes * 2, 20);
-
+    const rawScore = metrics().score;
     const totalReposCount = modelsCount + datasetsCount + spacesCount;
-    const score = totalReposCount === 0 ? 0 : Math.min(Math.max(rawScore, 50), 98);
-    const confidence = totalReposCount > 0 ? 95 : 70;
+    const score = totalReposCount === 0 ? 0 : (isDemoWorkspace() ? Math.min(Math.max(rawScore, 50), 98) : Math.min(100, Math.max(0, rawScore)));
+    const confidence = isDemoWorkspace() ? (totalReposCount > 0 ? 95 : 70) : metrics().confidence;
 
     return {
       score,

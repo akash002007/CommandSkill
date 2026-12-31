@@ -1,8 +1,9 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { requireRole, authorizeResourceAccess } from "@/lib/authorization";
 
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { user, errorResponse } = await requireRole(request, ["RECRUITER", "COMPANY_ADMIN", "PLATFORM_ADMIN", "SUPER_ADMIN"]);
     if (errorResponse) return errorResponse;
@@ -83,3 +84,5 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
+
+export const PATCH = withWorkspace(handlePATCH);

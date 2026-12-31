@@ -1,4 +1,5 @@
 "use client";
+import { useAuth } from "@/context/AuthContext";
 
 import React, { useState, useEffect } from "react";
 import {
@@ -28,6 +29,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Avatar } from "@/components/ui/Avatar";
 
 export default function CollegeStudentsPage() {
+  const { isDemo } = useAuth();
   const [students, setStudents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -259,7 +261,7 @@ export default function CollegeStudentsPage() {
                       </td>
 
                       <td className="py-3.5 px-4 font-medium text-foreground">
-                        <div>{student.department || student.branch || "Computer Science"}</div>
+                        <div>{student.department || student.branch || (isDemo ? "Computer Science" : "Not provided")}</div>
                         <div className="text-[11px] text-muted-foreground">{student.degree || "B.S."}</div>
                       </td>
 
@@ -390,7 +392,7 @@ export default function CollegeStudentsPage() {
                       {selectedStudent.degree} in {selectedStudent.department || selectedStudent.branch}
                     </div>
                     <div className="text-xs text-muted-foreground">
-                      Institution: {selectedStudent.university || "Stanford University"}
+                      Institution: {selectedStudent.university || (isDemo ? "Stanford University" : "Not provided")}
                     </div>
                   </div>
 

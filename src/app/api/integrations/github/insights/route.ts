@@ -1,3 +1,5 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { requireVerifiedStudent } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import { getGitHubConnection, getGitHubRepositories, getCareerDNA } from "@/lib/server-store";
 import { ProjectIntelligenceEngine } from "@/lib/project-intelligence";
@@ -30,9 +32,11 @@ const LANGUAGE_COLORS: Record<string, string> = {
   "Jupyter Notebook": "#DA5B0B",
 };
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
+  const access = await requireVerifiedStudent(request);
+  if (!access.authorized) return access.errorResponse;
   const searchParams = request.nextUrl.searchParams;
-  const userId = searchParams.get("userId") || "std_default_01";
+  const userId = access.student.id;
 
   const connection = getGitHubConnection(userId);
   if (!connection) {
@@ -131,3 +135,5 @@ export async function GET(request: NextRequest) {
     },
   });
 }
+
+export const GET = withWorkspace(handleGET);

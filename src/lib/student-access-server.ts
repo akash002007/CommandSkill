@@ -1,8 +1,8 @@
 import { StudentProfile } from "@/types";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "./server-store";
-import { getAuthenticatedStudent } from "./supabase/server";
-import { isStudentVerified, normalizeVerificationStatus } from "./student-access-policy";
+import { getAuthenticatedStudent, getAuthenticatedUser } from "./supabase/server";
+import { canAccessStudentFeatures, normalizeVerificationStatus } from "./student-access-policy";
 
 /**
  * Centralized API route authorization helper.
@@ -16,34 +16,17 @@ export async function requireVerifiedStudent(
   | { authorized: true; student: StudentProfile }
   | { authorized: false; errorResponse: NextResponse }
 > {
-  let studentId = explicitStudentId;
-
-  if (!studentId) {
-    try {
-      const url = new URL(req.url);
-      studentId =
-        url.searchParams.get("studentId") ||
-        url.searchParams.get("userId") ||
-        undefined;
-    } catch {
-      // Ignore
-    }
+  const auth = await getAuthenticatedStudent(req);
+  if (!auth.student) {
+    return { authorized: false, errorResponse: NextResponse.json(
+      { error: auth.error || "Sign in required." }, { status: auth.status || 401 }
+    ) };
   }
-
-  if (!studentId) {
-    // Try Supabase auth
-    try {
-      const auth = await getAuthenticatedStudent(req);
-      if (auth.student?.id) {
-        studentId = auth.student.id;
-      }
-    } catch {
-      // Ignore and fallback
-    }
-  }
-
-  if (!studentId) {
-    studentId = "student_01";
+  const studentId = auth.student.id;
+  if (explicitStudentId && studentId !== explicitStudentId) {
+    return { authorized: false, errorResponse: NextResponse.json(
+      { error: "Account mismatch." }, { status: 403 }
+    ) };
   }
 
   const student = ServerStore.getStudentProfileById(studentId);
@@ -60,8 +43,8 @@ export async function requireVerifiedStudent(
     };
   }
 
-  const verified = isStudentVerified(student);
-  if (!verified) {
+  const hasFeatureAccess = canAccessStudentFeatures(student);
+  if (!hasFeatureAccess) {
     const norm = normalizeVerificationStatus(student.verificationStatus);
     let message = "Student verification is required to perform this action.";
 
@@ -93,4 +76,13 @@ export async function requireVerifiedStudent(
     authorized: true,
     student,
   };
+}
+
+// Shared APIs retain their existing staff permissions. Students need verified access.
+export async function studentFeatureDenial(req: NextRequest) {
+  const { user, error, status } = await getAuthenticatedUser(req, undefined, false);
+  if (!user) return NextResponse.json({ error }, { status: status || 401 });
+  if (user.role.toUpperCase() !== "STUDENT") return null;
+  const check = await requireVerifiedStudent(req, user.id);
+  return check.authorized ? null : check.errorResponse;
 }

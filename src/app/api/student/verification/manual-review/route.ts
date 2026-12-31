@@ -1,10 +1,15 @@
+import { isDemoWorkspace } from "@/lib/workspace-scope";
+import { withWorkspace } from "@/lib/workspace-route";
+import { getAuthenticatedStudent } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const body = await req.json();
-    const studentId = body.studentId || "student_01";
+    const auth = await getAuthenticatedStudent(req);
+    if (!auth.student) return NextResponse.json({ error: auth.error }, { status: auth.status || 401 });
+    const studentId = auth.student.id;
     const documentId = body.documentId;
     const reason = body.reason || "Student requested manual review by verification officer.";
 
@@ -16,7 +21,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 1. If documentId is provided, request manual review on the document
+    if (student.verificationStatus === "manual_review_requested" || student.verificationStatus === "under_review") {
+      return NextResponse.json({ success: true, student, status: student.verificationStatus.toUpperCase(), verificationStatus: student.verificationStatus });
+    }
+    if (student.verificationStatus !== "verification_failed") {
+      return NextResponse.json({ error: "Upload a document for verification first." }, { status: 409 });
+    }
+    const document = documentId ? ServerStore.getDocumentById(documentId) : null;
+    if (documentId && document?.userId !== studentId) {
+      return NextResponse.json({ error: "Document unavailable." }, { status: 404 });
+    }
+
     if (documentId) {
       const docResult = ServerStore.requestManualReview(documentId, studentId, reason);
       if (!docResult.success) {
@@ -28,7 +43,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 2. Create the manual verification request in the administrative queue
-    const nextVerId = `VER-2026-${String(Date.now()).slice(-6)}`;
+    const nextVerId = `VER-${crypto.randomUUID()}`;
     const nowStr = new Date().toLocaleString("en-US", {
       month: "short",
       day: "numeric",
@@ -47,25 +62,25 @@ export async function POST(req: NextRequest) {
       priority: "Normal" as const,
       verificationResult: `Student-initiated manual review requested: ${reason}`,
       student: {
-        avatar: student.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=160&auto=format&fit=crop&q=80",
+        avatar: student.avatar || (isDemoWorkspace() ? "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=160&auto=format&fit=crop&q=80" : ""),
         fullName: student.name,
         email: student.email,
-        phone: student.phone || "+1 (555) 342-8921",
+        phone: student.phone || (isDemoWorkspace() ? "+1 (555) 342-8921" : ""),
         college: student.university,
-        degree: student.degree || "B.Tech",
-        branch: student.branch || student.specialization || "Computer Science",
-        year: student.yearOfStudy || "3rd Year",
+        degree: student.degree || (isDemoWorkspace() ? "B.Tech" : ""),
+        branch: student.branch || student.specialization || (isDemoWorkspace() ? "Computer Science" : ""),
+        year: student.yearOfStudy || (isDemoWorkspace() ? "3rd Year" : ""),
         semester: "5",
-        graduationYear: String(student.graduationYear || 2027),
-        studentId: student.studentId || student.institutionalId || "CSE2024012",
+        graduationYear: String(student.graduationYear || (isDemoWorkspace() ? 2027 : "")),
+        studentId: student.studentId || student.institutionalId || (isDemoWorkspace() ? "CSE2024012" : ""),
         collegeEmail: student.email,
         accountCreatedAt: nowStr,
       },
       academicFields: [
         { label: "College", value: student.university, verified: false },
-        { label: "Degree", value: student.degree || "B.Tech", verified: false },
-        { label: "Branch", value: student.branch || "Computer Science", verified: false },
-        { label: "Student ID", value: student.studentId || "CSE2024012", verified: false },
+        { label: "Degree", value: student.degree || (isDemoWorkspace() ? "B.Tech" : ""), verified: false },
+        { label: "Branch", value: student.branch || (isDemoWorkspace() ? "Computer Science" : ""), verified: false },
+        { label: "Student ID", value: student.studentId || (isDemoWorkspace() ? "CSE2024012" : ""), verified: false },
       ],
       checklist: [
         { id: "c1", label: "Student name matches account", state: "Pending" as const },
@@ -74,9 +89,9 @@ export async function POST(req: NextRequest) {
         { id: "c4", label: "Document appears authentic", state: "Pending" as const },
       ],
       document: {
-        fileName: body.documentName || "Verification_Document.pdf",
+        fileName: document?.fileName || body.documentName || "Verification_Document.pdf",
         uploadDate: nowStr,
-        fileSize: body.documentSize || "1.2 MB",
+        fileSize: document?.fileSize || body.documentSize || "Unknown",
         documentType: "Student Institutional Verification",
         studentNameDetected: student.name,
         collegeNameDetected: student.university,
@@ -99,6 +114,7 @@ export async function POST(req: NextRequest) {
     // Update student profile status
     ServerStore.updateStudentProfile(studentId, {
       verificationStatus: "manual_review_requested",
+      accountAccessStatus: "RESTRICTED",
       verificationRequest: {
         id: `req_${nextVerId}`,
         verificationId: nextVerId,
@@ -106,10 +122,10 @@ export async function POST(req: NextRequest) {
         studentName: student.name,
         university: student.university,
         universityEmail: student.email,
-        verificationType: "payment_receipt",
+        verificationType: document?.documentType === "COLLEGE_ID" ? "student_id_card" : "payment_receipt",
         status: "pending",
-        documentName: body.documentName || "Verification_Document.pdf",
-        documentSize: body.documentSize || "1.2 MB",
+        documentName: document?.fileName || body.documentName || "Verification_Document.pdf",
+        documentSize: document?.fileSize || body.documentSize || "Unknown",
         documentUrl: "#",
         submittedAt: nowStr,
       },
@@ -143,3 +159,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = withWorkspace(handlePOST);

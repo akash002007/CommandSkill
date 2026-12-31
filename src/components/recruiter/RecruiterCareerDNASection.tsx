@@ -99,7 +99,7 @@ export function RecruiterCareerDNASection({
         const data = await res.json();
         if (data.exists && data.careerDNA) {
           const raw = data.careerDNA;
-          const score = raw.overallScore ?? raw.score ?? 80;
+          const score = raw.overallScore ?? raw.score ?? 0;
           let rating = "Good";
           if (score >= 90) rating = "Exceptional";
           else if (score >= 80) rating = "Strong";
@@ -111,8 +111,8 @@ export function RecruiterCareerDNASection({
             score,
             overallScore: score,
             rating,
-            confidence: raw.analysisConfidence ?? 85,
-            primaryStrength: raw.potentialCareerDirections?.[0] || "Software Engineering",
+            confidence: raw.analysisConfidence ?? 0,
+            primaryStrength: raw.potentialCareerDirections?.[0] || raw.topSkills?.[0]?.name || "",
             topSkills: raw.topSkills?.map((s: any) => (typeof s === "string" ? s : s.name)) || [],
             projectsAnalyzed: raw.githubStats?.totalRepos || raw.projectsAnalyzed || 0,
             verified: Boolean(raw.verified),
@@ -335,15 +335,15 @@ export function RecruiterCareerDNASection({
 
                 <div className="p-3.5 rounded-2xl bg-muted/40 border border-border/60 space-y-1 text-xs">
                   <span className="text-[10px] uppercase font-bold text-muted-foreground block">Primary Strength</span>
-                  <p className="font-bold text-foreground truncate" title={dna.primaryStrength || "Software Engineering"}>
-                    {dna.primaryStrength || "Software Engineering"}
+                  <p className="font-bold text-foreground truncate" title={dna.primaryStrength || "Not analyzed"}>
+                    {dna.primaryStrength || "Not analyzed"}
                   </p>
                 </div>
 
                 <div className="p-3.5 rounded-2xl bg-muted/40 border border-border/60 space-y-1 text-xs">
                   <span className="text-[10px] uppercase font-bold text-muted-foreground block">Confidence & Scope</span>
                   <p className="font-bold text-foreground">
-                    {dna.confidence ?? 85}% Confidence • {dna.projectsAnalyzed ?? 0} repos
+                    {dna.confidence ?? 0}% Confidence • {dna.projectsAnalyzed ?? 0} repos
                   </p>
                 </div>
               </div>

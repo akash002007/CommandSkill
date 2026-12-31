@@ -1,9 +1,10 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 import { requireRole } from "@/lib/authorization";
 import { CompanyStatus } from "@/types";
 
-export async function GET(
+async function handleGET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -26,7 +27,7 @@ export async function GET(
   return NextResponse.json({ success: true, company });
 }
 
-export async function PATCH(
+async function handlePATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -96,3 +97,6 @@ export async function PATCH(
     message: "Company details updated successfully",
   });
 }
+
+export const GET = withWorkspace(handleGET);
+export const PATCH = withWorkspace(handlePATCH);

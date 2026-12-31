@@ -13,7 +13,7 @@ import { CareerDNAInteractiveGraph } from "./CareerDNAInteractiveGraph";
 import { CareerDNALockOverlay } from "./CareerDNALockOverlay";
 import { User } from "@/types";
 import { useAuth } from "@/context/AuthContext";
-import { isStudentVerified } from "@/lib/student-access-policy";
+import { canAccessStudentFeatures } from "@/lib/student-access-policy";
 
 interface CareerDNABannerProps {
   user?: User | null;
@@ -49,8 +49,8 @@ export function CareerDNABanner({
       : (careerDNA?.overallScore ?? summaryData?.overallScore ?? summaryData?.score ?? null);
 
   // Authoritative account verification check (Section 1, 14, 15)
-  const isVerified = isStudentVerified(user);
-  const isLocked = !isVerified;
+  const hasFeatureAccess = canAccessStudentFeatures(user);
+  const isLocked = !hasFeatureAccess;
 
   // Extract real metrics where available, falling back gracefully to neutral descriptors
   const nodes = useMemo(() => {

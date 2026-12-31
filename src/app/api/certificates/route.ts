@@ -1,7 +1,11 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { studentFeatureDenial } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import { getCertificates, getCertificateDNA } from "@/lib/server-store";
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
+  const denial = await studentFeatureDenial(request);
+  if (denial) return denial;
   try {
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get("userId") || "std_default_01";
@@ -22,3 +26,5 @@ export async function GET(request: NextRequest) {
     );
   }
 }
+
+export const GET = withWorkspace(handleGET);

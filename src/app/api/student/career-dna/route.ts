@@ -1,3 +1,6 @@
+import { isDemoWorkspace } from "@/lib/workspace-scope";
+import { withWorkspace } from "@/lib/workspace-route";
+import { studentFeatureDenial } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getCareerDNA,
@@ -8,7 +11,7 @@ import {
   ServerStore,
 } from "@/lib/server-store";
 import { getAuthenticatedUser, unauthorizedResponse } from "@/lib/auth-server";
-import { isStudentVerified, normalizeVerificationStatus } from "@/lib/student-access-policy";
+import { canAccessStudentFeatures, normalizeVerificationStatus } from "@/lib/student-access-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +30,7 @@ function canAccessStudentCareerDNA(authRole: string, authUserId: string, targetS
   return CAREER_DNA_VIEWER_ROLES.has((authRole || "").trim().toUpperCase());
 }
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams;
     const rawUserId = searchParams.get("userId") || searchParams.get("studentId");
@@ -46,9 +49,11 @@ export async function GET(request: NextRequest) {
         { status: 403 }
       );
     }
+    const denial = await studentFeatureDenial(request);
+    if (denial) return denial;
 
     const student = ServerStore.getStudentProfileById(targetStudentId);
-    const isVerified = isStudentVerified(student);
+    const hasFeatureAccess = canAccessStudentFeatures(student);
     const normStatus = normalizeVerificationStatus(student?.verificationStatus);
 
     const dna = getCareerDNA(targetStudentId);
@@ -61,8 +66,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({
         exists: false,
         careerDNA: null,
-        locked: !isVerified,
-        reason: !isVerified ? "VERIFICATION_REQUIRED" : undefined,
+        locked: !hasFeatureAccess,
+        reason: !hasFeatureAccess ? "VERIFICATION_REQUIRED" : undefined,
         verificationStatus: normStatus,
         message: "Career DNA has not been generated for this student yet.",
         githubConnection: ghConn,
@@ -75,7 +80,7 @@ export async function GET(request: NextRequest) {
     const isGhSynced = Boolean(ghConn && (ghConn.syncStatus === "SYNCED" || Boolean(ghConn.syncCompletedAt)));
 
     // Sanitized Career DNA payload for authorized recruiter/student views
-    const sanitizedDNA = {
+    const sanitizedDNA = !isDemoWorkspace() ? { ...dna, score: dna.overallScore, verified: isGhSynced } : {
       overallScore: dna.overallScore ?? 80,
       score: dna.overallScore ?? 80,
       dimensions: dna.dimensions || {},
@@ -118,8 +123,8 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       exists: true,
-      locked: !isVerified,
-      reason: !isVerified ? "VERIFICATION_REQUIRED" : undefined,
+      locked: !hasFeatureAccess,
+      reason: !hasFeatureAccess ? "VERIFICATION_REQUIRED" : undefined,
       verificationStatus: normStatus,
       careerDNA: sanitizedDNA,
       githubConnection: ghConn,
@@ -140,7 +145,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => ({}));
     const searchParams = request.nextUrl.searchParams;
@@ -159,12 +164,16 @@ export async function POST(request: NextRequest) {
         { status: 403 }
       );
     }
+    const denial = await studentFeatureDenial(request);
+    if (denial) return denial;
 
     const { CareerDNABuilder } = await import("@/lib/career-dna");
-    const updatedDNA = CareerDNABuilder.recalculateCareerDNA(targetStudentId);
+    const updatedDNA = isDemoWorkspace()
+      ? CareerDNABuilder.recalculateCareerDNA(targetStudentId)
+      : getCareerDNA(targetStudentId);
 
     const student = ServerStore.getStudentProfileById(targetStudentId);
-    const isVerified = isStudentVerified(student);
+    const hasFeatureAccess = canAccessStudentFeatures(student);
     const normStatus = normalizeVerificationStatus(student?.verificationStatus);
     const ghConn = getGitHubConnection(targetStudentId);
     const cfConn = getCodeforcesConnection(targetStudentId);
@@ -174,8 +183,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       message: "Career DNA recalculated successfully.",
-      exists: true,
-      locked: !isVerified,
+      exists: Boolean(updatedDNA),
+      locked: !hasFeatureAccess,
       verificationStatus: normStatus,
       careerDNA: updatedDNA,
       githubConnection: ghConn,
@@ -191,3 +200,6 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export const GET = withWorkspace(handleGET);
+export const POST = withWorkspace(handlePOST);

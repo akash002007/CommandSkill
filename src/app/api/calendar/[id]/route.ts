@@ -1,12 +1,16 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { studentFeatureDenial } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth-server";
 import { CalendarEngine } from "@/lib/calendar-engine";
 import { getInterviews, getAssessments } from "@/lib/recruitment-store";
 
-export async function GET(
+async function handleGET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denial = await studentFeatureDenial(request);
+  if (denial) return denial;
   try {
     const authUser = await getAuthenticatedUser(request);
     const userId = authUser?.userId || request.headers.get("x-user-id") || "student_01";
@@ -48,10 +52,12 @@ export async function GET(
   }
 }
 
-export async function PATCH(
+async function handlePATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denial = await studentFeatureDenial(request);
+  if (denial) return denial;
   try {
     const authUser = await getAuthenticatedUser(request);
     const role = (authUser?.role || "recruiter").toUpperCase();
@@ -92,3 +98,5 @@ export async function PATCH(
   }
 }
 
+export const GET = withWorkspace(handleGET);
+export const PATCH = withWorkspace(handlePATCH);

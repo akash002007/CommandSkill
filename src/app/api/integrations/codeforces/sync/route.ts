@@ -1,3 +1,5 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { requireVerifiedStudent } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import { getCodeforcesConnection } from "@/lib/server-store";
 import { syncCodeforcesAccount } from "@/lib/codeforces-sync-worker";
@@ -5,7 +7,9 @@ import { getAuthenticatedUser, unauthorizedResponse } from "@/lib/auth-server";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
+  const access = await requireVerifiedStudent(request);
+  if (!access.authorized) return access.errorResponse;
   try {
     const body = await request.json().catch(() => ({}));
     const authUser = await getAuthenticatedUser(request, body.userId);
@@ -61,3 +65,5 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export const POST = withWorkspace(handlePOST);

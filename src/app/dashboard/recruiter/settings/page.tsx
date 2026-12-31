@@ -28,7 +28,7 @@ import { useToast } from "@/context/ToastContext";
 
 export default function RecruiterSettingsPage() {
   const router = useRouter();
-  const { user, switchRole, logout } = useAuth();
+  const { isDemo, user, switchRole, logout } = useAuth();
   const { success, info } = useToast();
 
   const [activeTab, setActiveTab] = useState<"account" | "notifications" | "security">("account");
@@ -152,7 +152,7 @@ export default function RecruiterSettingsPage() {
             </div>
 
             {/* Quick Perspective Switching Card */}
-            <div className="p-6 rounded-2xl border border-border bg-card space-y-3">
+            {isDemo && (<div className="p-6 rounded-2xl border border-border bg-card space-y-3">
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                 <ArrowLeftRight className="w-4 h-4 text-blue-500" />
                 <span>Role Switcher (Student / Recruiter)</span>
@@ -172,7 +172,7 @@ export default function RecruiterSettingsPage() {
                   Switch to Student Workspace
                 </Button>
               </div>
-            </div>
+            </div>)}
           </div>
         )}
 

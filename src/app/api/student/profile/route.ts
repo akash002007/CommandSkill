@@ -1,3 +1,6 @@
+import { careerGoalsSchema } from "@/lib/career-goals";
+import { isDemoAccount } from "@/lib/demo-accounts";
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedStudent } from "@/lib/supabase/server";
 import { ServerStore } from "@/lib/server-store";
@@ -30,7 +33,7 @@ const ALLOWED_STUDENT_PROFILE_FIELDS = new Set<keyof StudentProfile>([
   "onboardingCompleted",
 ]);
 
-export async function PATCH(request: NextRequest) {
+async function handlePATCH(request: NextRequest) {
   const auth = await getAuthenticatedStudent(request);
   if (!auth.student) {
     return NextResponse.json(
@@ -49,6 +52,13 @@ export async function PATCH(request: NextRequest) {
     }
 
     const sanitizedUpdates: Partial<StudentProfile> = {};
+    if ("careerGoals" in body && !isDemoAccount(auth.student.id)) {
+      const parsed = careerGoalsSchema.safeParse(body.careerGoals);
+      if (!parsed.success) {
+        return NextResponse.json({ success: false, error: "Invalid career goals." }, { status: 400 });
+      }
+      sanitizedUpdates.careerGoals = parsed.data;
+    }
     for (const [key, value] of Object.entries(body)) {
       if (ALLOWED_STUDENT_PROFILE_FIELDS.has(key as keyof StudentProfile)) {
         (sanitizedUpdates as Record<string, unknown>)[key] = value;
@@ -97,3 +107,4 @@ export async function PATCH(request: NextRequest) {
   }
 }
 
+export const PATCH = withWorkspace(handlePATCH);

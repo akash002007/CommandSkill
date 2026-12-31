@@ -1,3 +1,5 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { requireVerifiedStudent } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import { getLeetCodeConnection, saveLeetCodeConnection } from "@/lib/server-store";
 import { LeetCodeApiError, LeetCodeEngine } from "@/lib/leetcode-engine";
@@ -13,7 +15,9 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
+  const access = await requireVerifiedStudent(request);
+  if (!access.authorized) return access.errorResponse;
   const startedAt = Date.now();
   try {
     const body = await request.json().catch(() => ({}));
@@ -167,3 +171,5 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export const POST = withWorkspace(handlePOST);

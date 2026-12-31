@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { StudentProfile } from "@/types";
+import { isStudentDevelopmentPreview } from "@/lib/student-access-policy";
 import { Button } from "@/components/ui/Button";
 
 export function VerificationBanner() {
@@ -112,6 +113,7 @@ export function VerificationBanner() {
   }
 
   if (status === "manual_review_requested" || status === "under_review" || status === "pending") {
+    if (isStudentDevelopmentPreview(student)) return null;
     return (
       <div className="mb-6 p-4 sm:p-5 rounded-2xl bg-amber-500/10 border border-blue-500/30 text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
         <div className="flex items-start gap-3">

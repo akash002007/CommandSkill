@@ -1,3 +1,5 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { requireVerifiedStudent } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import { encryptToken } from "@/lib/encryption";
 import {
@@ -7,7 +9,9 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
+  const access = await requireVerifiedStudent(request);
+  if (!access.authorized) return access.errorResponse;
   const searchParams = request.nextUrl.searchParams;
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
   const callbackUrl =
@@ -42,7 +46,8 @@ export async function GET(request: NextRequest) {
 
   // Extract userId from verified state token (format: "randomHex:userId")
   const stateParts = state.split(":");
-  const userId = stateParts[1] || "std_default_01";
+  const userId = access.student.id;
+  if (stateParts[1] !== userId) return NextResponse.json({ error: "Invalid account" }, { status: 403 });
 
   try {
     // 3. Exchange authorization code for GitHub access token
@@ -145,3 +150,5 @@ export async function GET(request: NextRequest) {
     );
   }
 }
+
+export const GET = withWorkspace(handleGET);

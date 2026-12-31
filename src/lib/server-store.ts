@@ -1,3 +1,6 @@
+import { scoreCodeforces, scoreLeetCode, scoreHuggingFace } from "./platform-scoring";
+import { isDemoWorkspace, scopedStore, inWorkspace } from "./workspace-scope";
+import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import fs from "fs";
 import path from "path";
 import { scheduleDiskPersist } from "@/lib/disk-persist";
@@ -58,7 +61,7 @@ import { initialMockNotifications } from "@/data/mock-notifications";
 import { isUniversityEmail } from "@/lib/utils";
 import { getProfileStrength } from "@/lib/profile-strength";
 import { recruitmentStore } from "@/lib/recruitment-store";
-import { isProfileStepCompleted, isStudentVerificationApproved } from "@/lib/onboarding-workflow";
+import { getDashboardOnboardingRedirect, isProfileStepCompleted, canContinueStudentSetup } from "@/lib/onboarding-workflow";
 
 interface StoreState {
   verificationRequests: VerificationRequest[];
@@ -124,6 +127,7 @@ export interface GitHubConnectionRecord {
 declare global {
   // eslint-disable-next-line no-var
   var __COMMANDSKILL_SERVER_STORE__: StoreState | undefined;
+  var workspaceStores: { live: StoreState; demo: StoreState } | undefined;
 }
 
 function initializeStore(): StoreState {
@@ -1404,7 +1408,7 @@ function initializeStore(): StoreState {
 
 function seedDefaultStudentIntelligenceData(storeObj: StoreState): void {
   const defaultResumeText = `Alex Rivera | alex.rivera@stanford.edu | (555) 342-8921 | Stanford University, B.S. Computer Science 2026 | Technical Skills: TypeScript, JavaScript, React, Next.js, Node.js, Python, FastAPI, PostgreSQL, Docker, AWS, WebSockets, Tailwind CSS, System Design | Projects: PulseFlow (Real-time collaborative canvas built with React, TypeScript, WebSockets, CRDTs), DeepQuery (Local code search indexing 50,000+ repos using Python, FastAPI, ChromaDB, vector embeddings), CampusEats (Campus delivery coordination with Next.js, PostgreSQL, Prisma) | Experience: Full-Stack Engineering Intern at TechCorp (May - Aug 2025): Developed high-throughput REST APIs and real-time dashboard using TypeScript, React, and Node.js; reduced latency by 35% using Redis caching and PostgreSQL query optimization.`;
-  const defaultResumeDNA = ResumeDNAEngine.analyze(defaultResumeText, "Alex Rivera");
+  const defaultResumeDNA = ResumeDNAEngine.analyze(defaultResumeText, "Alex Rivera", true);
   const defaultAlexResume: ResumeRecord = {
     id: "res_student_01_default",
     userId: defaultStudentUser.id,
@@ -1554,13 +1558,38 @@ function seedDefaultStudentIntelligenceData(storeObj: StoreState): void {
 
 const DB_FILE_PATH = path.join(process.cwd(), ".data", "server-store-db.json");
 
-function loadStoreFromDisk(storeObj: StoreState): void {
+// Keep private originals outside the web root. Never use client filenames as paths.
+const uploadDirectory = path.join(path.dirname(DB_FILE_PATH), "student-uploads");
+function uploadPath(id: string) {
+  return path.join(uploadDirectory, Buffer.from(id).toString("base64url") + ".bin");
+}
+
+function storeOriginal(id: string, bytes: Buffer) {
+  fs.mkdirSync(uploadDirectory, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(uploadPath(id), bytes, { mode: 0o600 });
+}
+
+function loadStoreFromDisk(storeObj: StoreState, file = DB_FILE_PATH): void {
   try {
-    if (!fs.existsSync(DB_FILE_PATH)) return;
-    const raw = fs.readFileSync(DB_FILE_PATH, "utf-8");
+    if (!fs.existsSync(file)) return;
+    const raw = fs.readFileSync(file, "utf-8");
     if (!raw.trim()) return;
     const data = JSON.parse(raw);
 
+    if (Array.isArray(data.credentials)) storeObj.userCredentials = new Map(data.credentials);
+    if (Array.isArray(data.collegeProfiles)) storeObj.collegeProfiles = new Map(data.collegeProfiles);
+    if (Array.isArray(data.studentNotifications)) storeObj.studentNotifications = new Map(data.studentNotifications);
+    if (Array.isArray(data.adminNotifications)) storeObj.adminNotifications = data.adminNotifications;
+    if (Array.isArray(data.documents)) {
+      for (const [id, docs] of data.documents) storeObj.documents.set(id, docs);
+    }
+    if (Array.isArray(data.documentAttempts)) {
+      for (const [id, attempts] of data.documentAttempts) storeObj.documentAttempts.set(id, attempts);
+    }
+    if (Array.isArray(data.studentProfiles)) {
+      for (const [id, profile] of data.studentProfiles) storeObj.studentProfiles.set(id, profile);
+    }
+    if (Array.isArray(data.verificationRequests)) storeObj.verificationRequests = data.verificationRequests;
     if (data.companies && Array.isArray(data.companies)) {
       data.companies.forEach(([key, val]: [string, CompanyRecord]) => {
         storeObj.companies.set(key, val);
@@ -1662,7 +1691,17 @@ function loadStoreFromDisk(storeObj: StoreState): void {
 }
 
 export function persistStoreToDisk(): void {
-  scheduleDiskPersist("server-store", DB_FILE_PATH, () => ({
+  const demo = isDemoWorkspace();
+  const store = demo ? stores.demo : stores.live;
+  scheduleDiskPersist(demo ? "demo-server" : "live-server", workspaceFile(demo), () => ({
+    credentials: demo ? [] : [...store.userCredentials.entries()].filter(([, c]) => c.passwordHash.startsWith("scrypt:") && c.userId !== "platform_owner"),
+    studentNotifications: [...store.studentNotifications.entries()],
+    adminNotifications: store.adminNotifications,
+    collegeProfiles: [...store.collegeProfiles.entries()],
+    documents: Array.from(store.documents.entries()),
+    documentAttempts: Array.from(store.documentAttempts.entries()),
+    studentProfiles: Array.from(store.studentProfiles.entries()),
+    verificationRequests: store.verificationRequests,
     companies: Array.from(store.companies.entries()),
     moderationReports: Array.from(store.moderationReports.entries()),
     auditLogs: store.auditLogs,
@@ -1685,9 +1724,65 @@ export function persistStoreToDisk(): void {
   }));
 }
 
-const store: StoreState = global.__COMMANDSKILL_SERVER_STORE__ || (global.__COMMANDSKILL_SERVER_STORE__ = initializeStore());
+const workspaceFile = (demo: boolean) => path.join(path.dirname(DB_FILE_PATH), demo ? "demo-server.json" : "live-server.json");
+
+function hashPassword(value: string) {
+  const salt = randomBytes(16).toString("hex");
+  return "scrypt:" + salt + ":" + scryptSync(value, salt, 64).toString("hex");
+}
+
+function matchesPassword(value: string, hash: string) {
+  if (!hash.startsWith("scrypt:")) return isDemoWorkspace() && value === hash;
+  const [, salt, digest] = hash.split(":");
+  return digest?.length === 128 && timingSafeEqual(scryptSync(value, salt, 64), Buffer.from(digest, "hex"));
+}
+
+function createWorkspaces() {
+  // Read the original mixed store once, without overwriting the migration source.
+  const legacy = global.__COMMANDSKILL_SERVER_STORE__ ?? initializeStore();
+  const demo = initializeStore();
+  const live = Object.fromEntries(Object.entries(legacy).map(([key, value]) =>
+    [key, value instanceof Map ? new Map() : Array.isArray(value) ? [] : 0]
+  )) as unknown as StoreState;
+  // Only IDs generated by registration belong to the live side of the old database.
+  const liveId = (id: string) => /^(student|recruiter)_\d{10,}$/.test(id);
+  const liveDocs = new Set<string>();
+  for (const [id, docs] of legacy.documents) {
+    if (liveId(id)) for (const doc of docs) liveDocs.add(doc.id);
+  }
+  for (const [key, values] of Object.entries(legacy)) {
+    if (!(values instanceof Map)) continue;
+    const liveMap = live[key as keyof StoreState] as Map<string, unknown>;
+    const demoMap = demo[key as keyof StoreState] as Map<string, unknown>;
+    for (const [id, value] of values) {
+      if (key === "userCredentials") {
+        if (liveId(value.userId)) liveMap.set(id, {
+          ...value, passwordHash: value.passwordHash.startsWith("scrypt:") ? value.passwordHash : hashPassword(value.passwordHash),
+        });
+      } else if (liveId(id) || liveDocs.has(id)) {
+        if (!fs.existsSync(workspaceFile(false))) liveMap.set(id, value);
+        demoMap.delete(id);
+      }
+    }
+    for (const id of demoMap.keys()) if (liveId(id) || liveDocs.has(id)) demoMap.delete(id);
+  }
+  demo.verificationRequests = demo.verificationRequests.filter(r => !liveId(r.studentId));
+  if (!fs.existsSync(workspaceFile(false))) live.verificationRequests = legacy.verificationRequests.filter(r => liveId(r.studentId));
+  // Old audit entries and reports mixed both audiences and are retained only in the original file.
+  demo.auditLogs = structuredClone(initialAuditLogs);
+  loadStoreFromDisk(demo, workspaceFile(true));
+  loadStoreFromDisk(live, workspaceFile(false));
+  for (const recruiter of live.recruiterProfiles.values()) {
+    recruiter.companyId ??= "company_" + recruiter.id;
+  }
+  return { demo, live };
+}
+
+const stores = global.workspaceStores ??= createWorkspaces();
+const store = scopedStore(stores.live, stores.demo);
 
 export function ensureCollegeStore(): void {
+  if (!isDemoWorkspace()) return;
   if (!store.collegeProfiles || store.collegeProfiles.size === 0) {
     if (!store.collegeProfiles) store.collegeProfiles = new Map();
     store.collegeProfiles.set(defaultCollegeUser.id, { ...defaultCollegeUser });
@@ -1704,6 +1799,7 @@ export function ensureCollegeStore(): void {
 }
 
 export function ensureCredentialsStore(): void {
+  if (!isDemoWorkspace()) return;
   if (!store.userCredentials || store.userCredentials.size === 0) {
     if (!store.userCredentials) store.userCredentials = new Map();
 
@@ -1757,20 +1853,21 @@ export function ensureCredentialsStore(): void {
       createdAt: new Date().toISOString(),
     });
 
-    const envAdminEmail = (process.env.ADMIN_EMAIL || "akash002007@gmail.com").trim().toLowerCase();
-    const envAdminPassword = (process.env.ADMIN_PASSWORD || "1234567890").trim();
-    store.userCredentials.set(envAdminEmail, {
-      userId: "admin_01",
-      email: envAdminEmail,
-      passwordHash: envAdminPassword,
-      role: "PLATFORM_ADMIN",
-      createdAt: new Date().toISOString(),
-    });
   }
 }
 
-ensureCollegeStore();
-ensureCredentialsStore();
+inWorkspace(true, () => { ensureCollegeStore(); ensureCredentialsStore(); });
+const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+if (adminEmail && process.env.ADMIN_PASSWORD) {
+  stores.live.adminProfiles.set("platform_owner", {
+    id: "platform_owner", email: adminEmail, name: "Administrator", role: "PLATFORM_ADMIN",
+    avatar: "", title: "Administrator", team: "",
+  });
+  stores.live.userCredentials.set(adminEmail, {
+    userId: "platform_owner", email: adminEmail, role: "PLATFORM_ADMIN",
+    passwordHash: hashPassword(process.env.ADMIN_PASSWORD), createdAt: new Date().toISOString(),
+  });
+}
 
 export class ServerStore {
   static getUserById(userId: string): any {
@@ -2793,9 +2890,10 @@ export class ServerStore {
     store.verificationRequests.unshift(newRequest);
 
     // Update / Save student profile
-    const existing = store.studentProfiles.get(studentId) || (studentId === defaultStudentUser.id ? defaultStudentUser : null);
+    const existing = store.studentProfiles.get(studentId) || (isDemoWorkspace() && studentId === defaultStudentUser.id ? defaultStudentUser : null);
+    if (!existing) throw new Error("Student profile not found.");
     const updatedProfile: StudentProfile = {
-      ...(existing || defaultStudentUser),
+      ...existing,
       id: studentId,
       name: data.studentName,
       email: data.email,
@@ -2876,16 +2974,17 @@ export class ServerStore {
 
     if (!req) {
       // Create if none existed
-      const student = store.studentProfiles.get(studentId) || defaultStudentUser;
+      const student = store.studentProfiles.get(studentId);
+    if (!student) throw new Error("Student profile not found.");
       req = this.submitStudentVerification(studentId, {
         studentName: student.name,
         email: student.email,
         college: student.university,
-        degree: student.degree || "B.Tech",
-        branch: student.branch || "Computer Science",
-        year: student.yearOfStudy || "3rd Year",
-        studentIdNumber: "STU-2026-REG",
-        graduationYear: String(student.graduationYear || 2027),
+        degree: student.degree || (isDemoWorkspace() ? "B.Tech" : ""),
+        branch: student.branch || (isDemoWorkspace() ? "Computer Science" : ""),
+        year: student.yearOfStudy || (isDemoWorkspace() ? "3rd Year" : ""),
+        studentIdNumber: student.studentId || student.institutionalId || (isDemoWorkspace() ? "STU-2026-REG" : ""),
+        graduationYear: String(student.graduationYear || (isDemoWorkspace() ? 2027 : "")),
         verificationType: "payment_receipt",
         documentName: data.documentName,
         documentSize: data.documentSize,
@@ -2918,7 +3017,7 @@ export class ServerStore {
     });
 
     // Update Student Profile
-    const student = store.studentProfiles.get(studentId) || (studentId === defaultStudentUser.id ? defaultStudentUser : null);
+    const student = store.studentProfiles.get(studentId) || (isDemoWorkspace() && studentId === defaultStudentUser.id ? defaultStudentUser : null);
     if (student) {
       student.verificationStatus = "pending";
       if (student.verificationRequest) {
@@ -2960,7 +3059,22 @@ export class ServerStore {
   // DOCUMENT MANAGEMENT & HYBRID VERIFICATION
   // ==========================================
 
+  static saveStudentUpload(record: ResumeRecord | CertificateRecord, buffer: Buffer) {
+    const profile = store.studentProfiles.get(record.userId);
+    const document: DocumentRecord = {
+      id: record.id, userId: record.userId, studentName: profile?.name,
+      collegeName: profile?.university, studentEmail: profile?.email,
+      documentType: "certificateTitle" in record ? "OTHER" : "RESUME",
+      fileName: record.fileName, fileSize: record.fileSize, fileSizeBytes: buffer.length,
+      storageKey: record.id, mimeType: record.fileType,
+      uploadedAt: record.uploadedAt, updatedAt: record.uploadedAt,
+      verificationStatus: "UPLOADED", isSensitive: false, isShareableWithRecruiters: false,
+    };
+    return this.saveDocument(record.userId, document, buffer);
+  }
+
   static saveDocument(userId: string, doc: DocumentRecord, buffer?: Buffer): DocumentRecord {
+    if (buffer) storeOriginal(doc.id, buffer);
     const userDocs = store.documents.get(userId) || [];
     const existingIndex = userDocs.findIndex((d) => d.id === doc.id);
 
@@ -2972,7 +3086,7 @@ export class ServerStore {
     store.documents.set(userId, userDocs);
 
     if (buffer) {
-      store.documentBuffers.set(doc.id, buffer);
+      store.documentBuffers.delete(doc.id);
     }
 
     persistStoreToDisk();
@@ -2988,10 +3102,22 @@ export class ServerStore {
   }
 
   static getDocumentBuffer(docId: string): Buffer | null {
-    return store.documentBuffers.get(docId) || null;
+    const cached = store.documentBuffers.get(docId);
+    if (cached) return cached;
+    const file = uploadPath(docId);
+    return fs.existsSync(file) ? fs.readFileSync(file) : null;
   }
 
   static getDocumentsByUserId(userId: string): DocumentRecord[] {
+    // Migrate originals still held by the running pre-upgrade development server.
+    for (const doc of store.documents.get(userId) || []) {
+      const cached = store.documentBuffers.get(doc.id);
+      if (cached) {
+        storeOriginal(doc.id, cached);
+        store.documentBuffers.delete(doc.id);
+        persistStoreToDisk();
+      }
+    }
     const docs = store.documents.get(userId) || [];
     return docs.map((d) => ({ ...d }));
   }
@@ -3037,6 +3163,7 @@ export class ServerStore {
     const userDocs = store.documents.get(userId) || [];
     const nextDocs = userDocs.filter((d) => d.id !== docId);
     if (nextDocs.length !== userDocs.length) {
+      fs.rmSync(uploadPath(docId), { force: true });
       store.documents.set(userId, nextDocs);
       store.documentBuffers.delete(docId);
       store.documentAttempts.delete(docId);
@@ -3482,7 +3609,7 @@ export class ServerStore {
       else if (p.verificationStatus === "rejected") vStatus = "Rejected";
       else if (p.verificationStatus === "needs_information") vStatus = "Needs Information";
 
-      const dna = store.careerDNA.get(p.id);
+      const dna = isDemoWorkspace() ? store.careerDNA.get(p.id) : getCareerDNA(p.id);
       const githubConn = store.githubConnections.get(p.id);
 
       let careerDnaSummary = null;
@@ -3497,8 +3624,8 @@ export class ServerStore {
         careerDnaSummary = {
           score: dna.overallScore,
           rating: scoreLabel,
-          confidence: dna.analysisConfidence || 85,
-          primaryStrength: dna.potentialCareerDirections?.[0] || "Software Engineering",
+          confidence: dna.analysisConfidence ?? 0,
+          primaryStrength: dna.potentialCareerDirections?.[0] || (isDemoWorkspace() ? "Software Engineering" : dna.topSkills[0]?.name || ""),
           topSkills: (dna.topSkills || []).slice(0, 4).map((s) => s.name),
           projectsAnalyzed: dna.githubStats?.totalRepos || 0,
           verified: Boolean(githubConn && githubConn.syncStatus === "SYNCED"),
@@ -3546,7 +3673,7 @@ export class ServerStore {
   }
 
   static getStudentProfileById(studentId: string): StudentProfile | null {
-    const profile = store.studentProfiles.get(studentId) || (studentId === defaultStudentUser.id ? defaultStudentUser : null);
+    const profile = store.studentProfiles.get(studentId) || (isDemoWorkspace() && studentId === defaultStudentUser.id ? defaultStudentUser : null);
     return profile ? JSON.parse(JSON.stringify(profile)) : null;
   }
 
@@ -3559,13 +3686,13 @@ export class ServerStore {
   }
 
   static updateStudentProfile(studentId: string, updates: Partial<StudentProfile>): StudentProfile | null {
-    const profile = store.studentProfiles.get(studentId) || (studentId === defaultStudentUser.id ? defaultStudentUser : null);
-    const baseProfile = profile || { ...defaultStudentUser, id: studentId };
+    const profile = store.studentProfiles.get(studentId) || (isDemoWorkspace() && studentId === defaultStudentUser.id ? defaultStudentUser : null);
+    const baseProfile = profile || { id: studentId, role: "student", verificationStatus: "not_submitted", skills: [], projects: [], certifications: [] };
     const effectiveVerificationStatus = updates.verificationStatus ?? baseProfile.verificationStatus;
-    const isApproved = isStudentVerificationApproved({ verificationStatus: effectiveVerificationStatus });
+    const setupAllowed = canContinueStudentSetup({ verificationStatus: effectiveVerificationStatus });
 
     const safeUpdates: Partial<StudentProfile> = { ...updates };
-    if (!isApproved) {
+    if (!setupAllowed) {
       if (safeUpdates.onboardingCompleted === true) {
         safeUpdates.onboardingCompleted = false;
       }
@@ -3636,7 +3763,7 @@ export class ServerStore {
   }
 
   static getStudentNotifications(studentId: string): NotificationItem[] {
-    return store.studentNotifications.get(studentId) || [...initialMockNotifications];
+    return store.studentNotifications.get(studentId) || [];
   }
 
   static addStudentNotification(studentId: string, notification: Omit<NotificationItem, "id" | "timestamp" | "isRead">) {
@@ -3703,6 +3830,7 @@ export class ServerStore {
   }
 
   static getDemoUser(roleKey: string): { user: User; role: UserRole; redirectUrl: string } | null {
+    if (!isDemoWorkspace()) return inWorkspace(true, () => ServerStore.getDemoUser(roleKey));
     const norm = (roleKey || "").trim().toLowerCase();
     ensureCollegeStore();
 
@@ -3832,8 +3960,11 @@ export class ServerStore {
       return { error: "Email and password are required.", status: 400 };
     }
 
+    if (!isDemoWorkspace() && !store.userCredentials.has(normEmail) && stores.demo.userCredentials.has(normEmail)) {
+      return inWorkspace(true, () => ServerStore.authenticateWithPassword(email, password, requestedRole));
+    }
     const cred = store.userCredentials.get(normEmail);
-    if (!cred || cred.passwordHash !== cleanPassword) {
+    if (!cred || !matchesPassword(cleanPassword, cred.passwordHash)) {
       return { error: "Invalid email or password. Please verify your credentials and try again.", status: 401 };
     }
 
@@ -3848,9 +3979,9 @@ export class ServerStore {
           id: cred.userId,
           email: cred.email,
           role: "STUDENT",
-          verificationStatus: isUniversityEmail(cred.email) ? "approved" : "not_submitted",
-          onboardingCompleted: isUniversityEmail(cred.email),
-          accountStatus: isUniversityEmail(cred.email) ? "onboarding_complete" : "account_created",
+          verificationStatus: "not_submitted",
+          onboardingCompleted: false,
+          accountStatus: "account_created",
         };
         store.studentProfiles.set(cred.userId, student);
       }
@@ -3905,9 +4036,7 @@ export class ServerStore {
         ? "/college/dashboard"
         : roleStr === "RECRUITER" || roleStr === "COMPANY_ADMIN"
         ? "/dashboard/recruiter"
-        : (userProfile as StudentProfile).verificationStatus === "not_submitted"
-        ? "/onboarding?step=verification"
-        : "/dashboard";
+        : (getDashboardOnboardingRedirect(userProfile as StudentProfile) ?? "/dashboard");
 
     return { user: userProfile, role: canonicalRole, redirectUrl };
   }
@@ -3947,7 +4076,7 @@ export class ServerStore {
     }
 
     // Check for duplicate account
-    if (store.userCredentials.has(normEmail) || ServerStore.findUserByEmail(normEmail)) {
+    if (stores.demo.userCredentials.has(normEmail) || store.userCredentials.has(normEmail) || ServerStore.findUserByEmail(normEmail)) {
       return { error: "An account with this email address already exists. Please sign in.", status: 409 };
     }
 
@@ -3957,6 +4086,7 @@ export class ServerStore {
       const recruiterId = `recruiter_${Date.now()}`;
       const newRecruiter: RecruiterProfile = {
         id: recruiterId,
+        companyId: "company_" + recruiterId,
         name: cleanName,
         email: normEmail,
         phone: data.phone?.trim() || "",
@@ -3984,7 +4114,7 @@ export class ServerStore {
       store.userCredentials.set(normEmail, {
         userId: recruiterId,
         email: normEmail,
-        passwordHash: cleanPassword,
+        passwordHash: hashPassword(cleanPassword),
         role: "RECRUITER",
         createdAt: new Date().toISOString(),
       });
@@ -4028,21 +4158,21 @@ export class ServerStore {
         certifications: [],
         socialLinks: {},
         stats: {
-          profileViews: 1,
+          profileViews: 0,
           searchAppearances: 0,
           applicationsCount: 0,
           interviewsCount: 0,
         },
-        accountStatus: isUni ? "onboarding_complete" : "account_created",
-        verificationStatus: isUni ? "approved" : "not_submitted",
-        onboardingCompleted: isUni,
+        accountStatus: "account_created",
+        verificationStatus: "not_submitted",
+        onboardingCompleted: false,
       };
 
       store.studentProfiles.set(studentId, newStudent);
       store.userCredentials.set(normEmail, {
         userId: studentId,
         email: normEmail,
-        passwordHash: cleanPassword,
+        passwordHash: hashPassword(cleanPassword),
         role: "STUDENT",
         createdAt: new Date().toISOString(),
       });
@@ -4050,7 +4180,7 @@ export class ServerStore {
       return {
         user: { ...newStudent, role: "STUDENT" },
         role: "STUDENT",
-        redirectUrl: isUni ? "/dashboard" : "/onboarding?step=verification",
+        redirectUrl: "/onboarding?step=verification",
       };
     }
   }
@@ -4071,14 +4201,14 @@ export class ServerStore {
       store.userCredentials.set(normEmail, {
         userId: user.id,
         email: normEmail,
-        passwordHash: newPassword?.trim() || "commandskill123",
+        passwordHash: hashPassword(newPassword?.trim() || randomBytes(32).toString("hex")),
         role: (user.role || "STUDENT").toUpperCase() as UserRole,
         createdAt: new Date().toISOString(),
       });
       return { success: true, message: `Password reset instructions sent to ${normEmail}.` };
     }
 
-    cred.passwordHash = newPassword?.trim() || "commandskill123";
+    cred.passwordHash = hashPassword(newPassword?.trim() || randomBytes(32).toString("hex"));
     return { success: true, message: `Password reset instructions sent to ${normEmail}.` };
   }
 
@@ -4093,6 +4223,9 @@ export class ServerStore {
   }): { user: User; isNewUser: boolean; redirectUrl: string } | { error: string; status: number } {
     const { googleId, email, name, avatar, role = "student", university, company } = params;
     const normalizedEmail = email.trim().toLowerCase();
+    if (stores.demo.userCredentials.has(normalizedEmail)) {
+      return { error: "Use the demo sign-in for this account.", status: 403 };
+    }
 
     // 1. Check if user already exists with this googleId
     const existingGoogleUser = ServerStore.findUserByGoogleId(googleId);
@@ -4102,9 +4235,7 @@ export class ServerStore {
           ? "/admin"
           : existingGoogleUser.role === "recruiter"
           ? "/dashboard/recruiter"
-          : (existingGoogleUser as StudentProfile).verificationStatus === "not_submitted"
-          ? "/onboarding?step=verification"
-          : "/dashboard";
+          : (getDashboardOnboardingRedirect(existingGoogleUser as StudentProfile) ?? "/dashboard");
 
       return { user: existingGoogleUser, isNewUser: false, redirectUrl };
     }
@@ -4133,9 +4264,7 @@ export class ServerStore {
           ? "/admin"
           : existingEmailUser.role === "recruiter"
           ? "/dashboard/recruiter"
-          : (existingEmailUser as StudentProfile).verificationStatus === "not_submitted"
-          ? "/onboarding?step=verification"
-          : "/dashboard";
+          : (getDashboardOnboardingRedirect(existingEmailUser as StudentProfile) ?? "/dashboard");
 
       return { user: existingEmailUser, isNewUser: false, redirectUrl };
     }
@@ -4143,7 +4272,7 @@ export class ServerStore {
     // 3. New User Registration Flow
     // Admin Security Rule: Public users CANNOT self-select Admin role on signup
     if (role === "admin") {
-      const authorizedAdmins = ["priya.menon@commandskill.io", "admin@commandskill.io", "admin@commandskill.com"];
+      const authorizedAdmins: string[] = [];
       const isAuthorized =
         authorizedAdmins.includes(normalizedEmail) ||
         Array.from(store.adminProfiles.values()).some((a) => a.email.toLowerCase() === normalizedEmail);
@@ -4157,14 +4286,14 @@ export class ServerStore {
     }
 
     if (role === "COLLEGE_ADMIN" || (role as string) === "college") {
-      const existingCollege = defaultCollegeUser;
-      return { user: existingCollege, isNewUser: false, redirectUrl: "/college/dashboard" };
+      return { error: "An invited college account is required.", status: 403 };
     }
 
     if (role === "recruiter") {
       const newRecruiterId = `recruiter_${Date.now()}`;
       const newRecruiter: RecruiterProfile = {
         id: newRecruiterId,
+        companyId: "company_" + newRecruiterId,
         name: name || "Recruiter",
         email: normalizedEmail,
         role: "recruiter",
@@ -4206,17 +4335,17 @@ export class ServerStore {
       graduationYear: new Date().getFullYear() + 4,
       cgpa: "",
       location: "Campus / Remote",
-      bio: "Ambitious student exploring technology and software engineering opportunities.",
+      bio: "",
       hasUniversityEmail: isUni,
       isUniversityEmail: isUni,
       personalEmail: normalizedEmail,
-      accountStatus: isUni ? "profile_complete" : "account_created",
-      // Non-university emails MUST go through CommandSkill verification!
-      verificationStatus: isUni ? "approved" : "not_submitted",
-      onboardingCompleted: isUni,
+      accountStatus: "account_created",
+      // Email domain alone does not establish enrollment.
+      verificationStatus: "not_submitted",
+      onboardingCompleted: false,
       verificationRequest: null,
       status: "Open to Summer 2026 Internships",
-      skills: ["Problem Solving", "Collaboration"],
+      skills: [],
       resume: null,
       projects: [],
       certifications: [],
@@ -4240,15 +4369,13 @@ export class ServerStore {
         id: `notif_${newStudentId}_1`,
         type: "system",
         title: "Welcome to CommandSkill!",
-        description: isUni
-          ? "Your institutional email was automatically verified. Complete your profile to get discovered!"
-          : "Your Google account is connected. Please submit your student verification to unlock full student perks.",
+        description: "Your Google account is connected. Complete student verification to continue.",
         timestamp: "Just now",
         isRead: false,
       },
     ]);
 
-    const redirectUrl = isUni ? "/dashboard" : "/onboarding?step=verification";
+    const redirectUrl = "/onboarding?step=verification";
     return { user: newStudent, isNewUser: true, redirectUrl };
   }
 
@@ -4857,6 +4984,11 @@ export function getGitHubRepositories(userId: string): GitHubRepository[] {
  */
 export function saveCareerDNA(userId: string, dna: CareerDNA): CareerDNA {
   store.careerDNA.set(userId, dna);
+  // Derived evidence must never become self-reported profile input.
+  if (!isDemoWorkspace()) {
+    persistStoreToDisk();
+    return dna;
+  }
 
   // Sync featured projects & top skills into student profile if student exists
   const student = store.studentProfiles.get(userId);
@@ -4883,8 +5015,22 @@ export function saveCareerDNA(userId: string, dna: CareerDNA): CareerDNA {
 /**
  * Retrieves Career DNA for a user
  */
+export function getStoredCareerDNA(userId: string): CareerDNA | null {
+  return store.careerDNA.get(userId) || null;
+}
+
 export function getCareerDNA(userId: string): CareerDNA | null {
-  let dna = store.careerDNA.get(userId) || null;
+  if (!isDemoWorkspace()) {
+    if (!store.studentProfiles.has(userId) && !store.githubRepositories.has(userId) &&
+        !store.resumes.has(userId) && !store.careerDNA.has(userId)) return null;
+    const { CareerDNABuilder } = require("./career-dna") as typeof import("./career-dna");
+    const current = CareerDNABuilder.recalculateCareerDNA(userId);
+    const extra = current.sourceBreakdown;
+    const hasPlatformData = [extra?.codeforcesScore, extra?.leetcodeScore, extra?.huggingfaceScore, extra?.certificatesScore]
+      .some(value => value != null);
+    return current.analysisConfidence > 0 || hasPlatformData ? current : null;
+  }
+  let dna = getStoredCareerDNA(userId);
   const repos = store.githubRepositories.get(userId) || [];
   const ghConn = store.githubConnections.get(userId);
 
@@ -4945,7 +5091,13 @@ export function saveResumeRecord(userId: string, record: ResumeRecord): ResumeRe
  */
 export function getActiveResumeRecord(userId: string): ResumeRecord | null {
   const list = store.resumes.get(userId) || [];
-  return list.find((r) => r.isActive && r.status !== "SUPERSEDED") || null;
+  const active = list.find(r => r.isActive && r.status !== "SUPERSEDED") || null;
+  if (!active || isDemoWorkspace() || active.analysisVersion === "coverage-v1") return active;
+  // Old analysis records contained fixture entries. Only re-evaluate original text.
+  const text = active.extractedText?.trim();
+  const dna = active.status === "COMPLETED" && text?.length >= 15 &&
+    !text.startsWith("Software Engineering Resume for student ") ? ResumeDNAEngine.analyze(text) : null;
+  return { ...active, resumeDNA: dna, resumeScore: dna?.score ?? null, analysisVersion: "coverage-v1" };
 }
 
 /**
@@ -5034,7 +5186,9 @@ export function saveCodeforcesDNA(userId: string, dna: CodeforcesDNA): Codeforce
  * Retrieves CodeforcesDNA for a user
  */
 export function getCodeforcesDNA(userId: string): CodeforcesDNA | null {
-  return store.codeforcesDNA.get(userId) || null;
+  const dna = store.codeforcesDNA.get(userId) || null;
+  if (!dna || isDemoWorkspace()) return dna;
+  return { ...dna, ...scoreCodeforces(dna.rating, dna.solvedProblemsCount, ["1400-1599", "1600-1799", "1800+"].reduce((n, key) => n + (dna.difficultyDistribution?.[key] || 0), 0), dna.contestsCount) };
 }
 
 // --------------------------------------------------
@@ -5097,7 +5251,9 @@ export function saveLeetCodeDNA(userId: string, dna: LeetCodeDNA): LeetCodeDNA {
  * Retrieves LeetCodeDNA for a user
  */
 export function getLeetCodeDNA(userId: string): LeetCodeDNA | null {
-  return store.leetcodeDNA.get(userId) || null;
+  const dna = store.leetcodeDNA.get(userId) || null;
+  if (!dna || isDemoWorkspace()) return dna;
+  return { ...dna, ...scoreLeetCode(dna.totalSolved, dna.mediumSolved, dna.hardSolved, dna.contestRating, getLeetCodeConnection(userId)?.contestsCount || 0) };
 }
 
 // --------------------------------------------------
@@ -5161,6 +5317,12 @@ export function saveCertificateDNA(userId: string, dna: CertificateDNA): Certifi
  * Retrieves CertificateDNA for a user
  */
 export function getCertificateDNA(userId: string): CertificateDNA | null {
+  if (!isDemoWorkspace()) {
+    const records = getCertificates(userId);
+    if (!records.length) return null;
+    const { CertificateDNAEngine } = require("./certificate-dna-engine") as typeof import("./certificate-dna-engine");
+    return CertificateDNAEngine.compileCertificateDNA(records);
+  }
   return store.certificateDNA.get(userId) || null;
 }
 
@@ -5221,7 +5383,9 @@ export function saveHuggingFaceDNA(
  * Retrieves HuggingFaceDNA for a user
  */
 export function getHuggingFaceDNA(userId: string): HuggingFaceDNA | null {
-  return store.huggingfaceDNA.get(userId) || null;
+  const dna = store.huggingfaceDNA.get(userId) || null;
+  if (!dna || isDemoWorkspace()) return dna;
+  return { ...dna, ...scoreHuggingFace(dna.modelsCount, dna.datasetsCount, dna.spacesCount, dna.totalLikes) };
 }
 
 // -------------------------------------------------------------

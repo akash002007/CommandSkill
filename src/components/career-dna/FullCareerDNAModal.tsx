@@ -311,7 +311,7 @@ export function FullCareerDNAModal({
                             )}
                           </div>
                           <Badge variant="emerald" size="sm" className="text-[10px] tabular-nums">
-                            {confPct}% Confidence
+                            {confPct}% {careerDNA?.scoringVersion === "evidence-v1" ? "of repository code" : "Confidence"}
                           </Badge>
                         </div>
                         <p className="text-muted-foreground leading-relaxed">{ev.reason}</p>

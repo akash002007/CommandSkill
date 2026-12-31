@@ -1,8 +1,12 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { studentFeatureDenial } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth-server";
 import { CalendarEngine, CalendarFilterOptions } from "@/lib/calendar-engine";
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
+  const denial = await studentFeatureDenial(request);
+  if (denial) return denial;
   try {
     const authUser = await getAuthenticatedUser(request);
     // Allow demo student fallback if unauthenticated in dev demo mode
@@ -39,3 +43,4 @@ export async function GET(request: NextRequest) {
   }
 }
 
+export const GET = withWorkspace(handleGET);

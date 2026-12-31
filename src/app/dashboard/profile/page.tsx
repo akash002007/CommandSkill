@@ -1,5 +1,7 @@
 "use client";
 
+import { uploadStudentResume } from "@/lib/upload-student-resume";
+
 import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -324,22 +326,17 @@ export default function ProfilePage() {
     success("Profile details updated successfully!");
   };
 
-  const handleResumeFileUpload = (file?: File | null) => {
-    const fallbackSlug = (student?.name || "Student").trim().replace(/\s+/g, "_");
-    const fileName = file?.name || `${fallbackSlug}_Resume_2026.pdf`;
-    const fileSize = file
-      ? `${Math.max(0.1, file.size / (1024 * 1024)).toFixed(1)} MB`
-      : "1.2 MB";
-
-    updateStudentProfile({
-      resume: {
-        fileName,
-        fileSize,
-        uploadedAt: "Just now",
-        url: "#",
-      },
-    });
-    success("Resume saved to your profile!");
+  const handleResumeFileUpload = async (file: File) => {
+    try {
+      const resume = await uploadStudentResume(file);
+      if (await updateStudentProfile({ resume })) {
+        success("Resume saved to your profile and My Documents.");
+      } else {
+        error("Resume uploaded to My Documents, but the profile update failed.");
+      }
+    } catch (err) {
+      error(err instanceof Error ? err.message : "Resume upload failed.");
+    }
   };
 
   const handleAddCertification = (e: React.FormEvent) => {
@@ -876,9 +873,9 @@ export default function ProfilePage() {
                     variant="outline"
                     size="sm"
                     leftIcon={<Download className="w-4 h-4" />}
-                    onClick={() => success("Downloading resume preview...")}
+                    onClick={() => window.location.assign(resumeFile.url?.startsWith("/dashboard/documents?") ? resumeFile.url : "/dashboard/documents")}
                   >
-                    Download
+                    View in Documents
                   </Button>
                   <Button
                     variant="secondary"
@@ -923,13 +920,6 @@ export default function ProfilePage() {
                   onClick={() => resumeInputRef.current?.click()}
                 >
                   Choose Resume File
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleResumeFileUpload()}
-                >
-                  Use Default Resume
                 </Button>
               </div>
             </Card>

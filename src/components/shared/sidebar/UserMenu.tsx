@@ -36,7 +36,7 @@ export function UserMenu({
   onSwitchRole,
   onLogout,
 }: UserMenuProps) {
-  const { user } = useAuth();
+  const { user, isDemo } = useAuth();
   const { theme, setTheme } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
   const [isCollapsedTooltipOpen, setIsCollapsedTooltipOpen] = useState(false);
@@ -269,7 +269,7 @@ export function UserMenu({
 
               {/* Switch Role & Logout Actions */}
               <div className="space-y-0.5 pt-0.5">
-                <button
+                {isDemo && (<button
                   type="button"
                   role="menuitem"
                   onClick={() => {
@@ -280,7 +280,7 @@ export function UserMenu({
                 >
                   <ArrowLeftRight className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                   <span>Switch Role</span>
-                </button>
+                </button>)}
 
                 <button
                   type="button"

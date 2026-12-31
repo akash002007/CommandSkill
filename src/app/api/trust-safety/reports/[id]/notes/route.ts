@@ -1,8 +1,9 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { TrustSafetyEngine } from "@/lib/trust-safety-engine";
 import { requireRole } from "@/lib/authorization";
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -43,3 +44,5 @@ export async function POST(
     return NextResponse.json({ success: false, error: err.message || "Failed to add note" }, { status: 500 });
   }
 }
+
+export const POST = withWorkspace(handlePOST);

@@ -1,3 +1,4 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getGitHubConnection,
@@ -11,11 +12,13 @@ import { requireVerifiedStudent } from "@/lib/student-access-server";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
+  const access = await requireVerifiedStudent(request);
+  if (!access.authorized) return access.errorResponse;
   const searchParams = request.nextUrl.searchParams;
   const rawUserId = searchParams.get("userId");
   const authUser = await getAuthenticatedUser(request, rawUserId || undefined);
-  const userId = authUser?.userId || rawUserId || "std_default_01";
+  const userId = access.student.id;
 
   const record = getGitHubConnection(userId);
 
@@ -45,7 +48,7 @@ export async function GET(request: NextRequest) {
   });
 }
 
-export async function DELETE(request: NextRequest) {
+async function handleDELETE(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams;
     let userId = searchParams.get("userId");
@@ -109,3 +112,6 @@ export async function DELETE(request: NextRequest) {
     );
   }
 }
+
+export const GET = withWorkspace(handleGET);
+export const DELETE = withWorkspace(handleDELETE);

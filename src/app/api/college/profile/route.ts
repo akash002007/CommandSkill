@@ -1,8 +1,9 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedCollege } from "@/lib/supabase/server";
 import { ServerStore } from "@/lib/server-store";
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const auth = await getAuthenticatedCollege(request);
     if (!auth.collegeUser) {
@@ -31,7 +32,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function PATCH(request: NextRequest) {
+async function handlePATCH(request: NextRequest) {
   try {
     const auth = await getAuthenticatedCollege(request);
     if (!auth.collegeUser) {
@@ -62,3 +63,6 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
+
+export const GET = withWorkspace(handleGET);
+export const PATCH = withWorkspace(handlePATCH);

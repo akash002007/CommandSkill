@@ -1,3 +1,4 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, AuthenticatedUser } from "@/lib/supabase/server";
 import { authorizeResourceAccess } from "@/lib/authorization";
@@ -48,7 +49,7 @@ function handleStoreError(err: unknown, context: string) {
   );
 }
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const auth = await getAuthenticatedUser(request, ALLOWED_ROLES);
     if (!auth.user) {
@@ -107,7 +108,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const auth = await getAuthenticatedUser(request, ALLOWED_ROLES);
     if (!auth.user) {
@@ -179,7 +180,7 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function PATCH(request: NextRequest) {
+async function handlePATCH(request: NextRequest) {
   try {
     const auth = await getAuthenticatedUser(request, ALLOWED_ROLES);
     if (!auth.user) {
@@ -252,3 +253,6 @@ export async function PATCH(request: NextRequest) {
   }
 }
 
+export const GET = withWorkspace(handleGET);
+export const POST = withWorkspace(handlePOST);
+export const PATCH = withWorkspace(handlePATCH);

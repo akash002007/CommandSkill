@@ -212,18 +212,8 @@ export function GoogleSignInButton({
         setIsLoading(false);
       }
     } else {
-      // Development mock fallback if no valid Google Client ID is configured
-      const demoEmail =
-        role === "admin" || (role as string) === "PLATFORM_ADMIN"
-          ? "priya.menon@commandskill.io"
-          : role === "recruiter" || (role as string) === "RECRUITER"
-          ? "recruiter.google@stripe-careers.com"
-          : role === "COLLEGE_ADMIN" || (role as string) === "college"
-          ? "placement@stanford.edu"
-          : "alex.rivera@stanford.edu";
+      toastError("Google sign-in is not configured. Please use email sign-in.");
 
-      const mockCredential = `mock_${encodeURIComponent(demoEmail)}_${Date.now()}`;
-      handleCredentialResponse(mockCredential);
     }
   };
 

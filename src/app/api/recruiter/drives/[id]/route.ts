@@ -1,3 +1,4 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRecruiter, AuthenticatedUser } from "@/lib/supabase/server";
 import { authorizeResourceAccess } from "@/lib/authorization";
@@ -17,7 +18,7 @@ function hasDriveAccess(recruiter: AuthenticatedUser, drive: any): boolean {
   );
 }
 
-export async function GET(
+async function handleGET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -43,7 +44,7 @@ export async function GET(
   }
 }
 
-export async function PATCH(
+async function handlePATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -94,7 +95,7 @@ export async function PATCH(
   }
 }
 
-export async function DELETE(
+async function handleDELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -136,3 +137,7 @@ export async function DELETE(
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
+
+export const GET = withWorkspace(handleGET);
+export const PATCH = withWorkspace(handlePATCH);
+export const DELETE = withWorkspace(handleDELETE);

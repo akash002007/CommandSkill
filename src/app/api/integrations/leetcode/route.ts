@@ -1,3 +1,4 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import {
   deleteLeetCodeConnection,
@@ -8,7 +9,7 @@ import { CareerDNABuilder } from "@/lib/career-dna";
 import { getAuthenticatedUser, unauthorizedResponse } from "@/lib/auth-server";
 import { requireVerifiedStudent } from "@/lib/student-access-server";
 
-export async function DELETE(request: NextRequest) {
+async function handleDELETE(request: NextRequest) {
   try {
     const authUser = await getAuthenticatedUser(request);
 
@@ -54,3 +55,5 @@ export async function DELETE(request: NextRequest) {
     );
   }
 }
+
+export const DELETE = withWorkspace(handleDELETE);

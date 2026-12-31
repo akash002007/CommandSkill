@@ -1,12 +1,14 @@
+import { internshipActions } from "@/lib/internship-actions";
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import {
   createSupabaseServerClient,
   getAuthenticatedStudent,
   isSupabaseConfigured,
 } from "@/lib/supabase/server";
-import { localSavedInternships } from "@/lib/supabase/mock-data";
+import { isDemoWorkspace } from "@/lib/workspace-scope";
 
-export async function POST(
+async function handlePOST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -21,6 +23,7 @@ export async function POST(
     }
 
     const studentId = auth.student.id;
+    const { localSavedInternships } = internshipActions(studentId);
     const { id: internshipId } = await params;
 
     if (!internshipId) {
@@ -30,7 +33,7 @@ export async function POST(
     // 2. Query Supabase Server Client only when configured
     let toggleResult: boolean | null = null;
 
-    if (isSupabaseConfigured()) {
+    if (!isDemoWorkspace() && isSupabaseConfigured()) {
       const supabase = await createSupabaseServerClient();
       try {
         // Check existing bookmark in saved_internships junction table
@@ -98,3 +101,5 @@ export async function POST(
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
+
+export const POST = withWorkspace(handlePOST);

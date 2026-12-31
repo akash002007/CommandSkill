@@ -1,8 +1,9 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 import { requireRole, stripPrivilegedFields } from "@/lib/authorization";
 
-export async function GET(
+async function handleGET(
   req: NextRequest,
   { params }: { params: Promise<{ studentId: string }> }
 ) {
@@ -31,7 +32,7 @@ export async function GET(
   });
 }
 
-export async function PATCH(
+async function handlePATCH(
   req: NextRequest,
   { params }: { params: Promise<{ studentId: string }> }
 ) {
@@ -55,3 +56,6 @@ export async function PATCH(
 
   return NextResponse.json({ success: true, student: updated });
 }
+
+export const GET = withWorkspace(handleGET);
+export const PATCH = withWorkspace(handlePATCH);

@@ -1,8 +1,12 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { studentFeatureDenial } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth-server";
 import { CalendarEngine, CalendarFilterOptions } from "@/lib/calendar-engine";
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
+  const denial = await studentFeatureDenial(request);
+  if (denial) return denial;
   try {
     const authUser = await getAuthenticatedUser(request);
     const userId = authUser?.userId || "student_01";
@@ -38,3 +42,5 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
+
+export const GET = withWorkspace(handleGET);

@@ -185,6 +185,7 @@ export interface CandidateVerificationClaims {
 
 
 export interface StudentProfile {
+  careerGoals?: import("@/lib/career-goals").CareerGoals;
   id: string;
   name: string;
   email: string;
@@ -695,6 +696,7 @@ export interface CertificateDNA {
 }
 
 export interface CareerDNA {
+  verifiedSkillsCount?: number;
   id: string;
   userId: string;
   overallScore: number; // Deterministic 0 - 100
@@ -764,7 +766,7 @@ export interface CareerDNA {
     huggingface?: "ANALYZED" | "CONNECTED" | "NOT_CONNECTED" | "PROCESSING" | "STALE";
     certificates?: "ANALYZED" | "CONNECTED" | "NOT_CONNECTED" | "PROCESSING" | "STALE";
     projects: "ANALYZED" | "NOT_CONNECTED";
-    skills: "ANALYZED";
+    skills: "ANALYZED" | "NOT_CONNECTED";
     experience: "ANALYZED" | "NOT_CONNECTED";
     education: "ANALYZED" | "NOT_CONNECTED";
     certifications: "ANALYZED" | "NOT_CONNECTED";
@@ -801,6 +803,7 @@ export type RecruiterVerificationStatus =
   | 'Suspended';
 
 export interface RecruiterProfile {
+  companyId?: string;
   id: string;
   name: string;
   email: string;

@@ -1,9 +1,10 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 import { requireRole } from "@/lib/authorization";
 import { AdminUserStatus, UserRole } from "@/types";
 
-export async function GET(
+async function handleGET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -26,7 +27,7 @@ export async function GET(
   return NextResponse.json({ success: true, user });
 }
 
-export async function PATCH(
+async function handlePATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -84,3 +85,6 @@ export async function PATCH(
 
   return NextResponse.json({ success: false, error: "No valid update field (status or role) provided." }, { status: 400 });
 }
+
+export const GET = withWorkspace(handleGET);
+export const PATCH = withWorkspace(handlePATCH);

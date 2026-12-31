@@ -1,4 +1,5 @@
 "use client";
+import { useAuth } from "@/context/AuthContext";
 
 import React, { useState, useEffect } from "react";
 import {
@@ -34,6 +35,7 @@ export function DocumentComparisonModal({
   onReject,
   onRequestReupload,
 }: DocumentComparisonModalProps) {
+  const { isDemo } = useAuth();
   const [actionType, setActionType] = useState<"NONE" | "REJECT" | "REUPLOAD">("NONE");
   const [reasonInput, setReasonInput] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -275,23 +277,23 @@ export function DocumentComparisonModal({
               <div>
                 <span className="text-[11px] text-muted-foreground block">Registered Institutional ID</span>
                 <span className="font-bold text-foreground font-mono text-xs">
-                  {document.institutionalId || "CSE2024012"}
+                  {document.institutionalId || (isDemo ? "CSE2024012" : "Not provided")}
                 </span>
               </div>
 
               <div>
                 <span className="text-[11px] text-muted-foreground block">Candidate Full Name</span>
-                <span className="font-bold text-foreground">{document.studentName || "Alex Rivera"}</span>
+                <span className="font-bold text-foreground">{document.studentName || (isDemo ? "Alex Rivera" : "Not provided")}</span>
               </div>
 
               <div>
                 <span className="text-[11px] text-muted-foreground block">Enrolled University</span>
-                <span className="font-bold text-foreground">{document.collegeName || "Stanford University"}</span>
+                <span className="font-bold text-foreground">{document.collegeName || (isDemo ? "Stanford University" : "Not provided")}</span>
               </div>
 
               <div>
                 <span className="text-[11px] text-muted-foreground block">Account Email</span>
-                <span className="font-bold text-foreground">{document.studentEmail || "student@stanford.edu"}</span>
+                <span className="font-bold text-foreground">{document.studentEmail || (isDemo ? "student@stanford.edu" : "Not provided")}</span>
               </div>
 
               <div className="pt-2 border-t border-border flex items-center gap-2">

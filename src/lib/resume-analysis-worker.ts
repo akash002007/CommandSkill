@@ -1,3 +1,4 @@
+import { isDemoWorkspace } from "./workspace-scope";
 import {
   getResumeById,
   saveResumeRecord,
@@ -44,13 +45,14 @@ export async function enqueueResumeAnalysis(
     }
 
     if (!textToAnalyze || textToAnalyze.trim().length === 0) {
-      // Fallback baseline text for valid uploads
+      if (!isDemoWorkspace()) throw new Error("No readable resume text found.");
       textToAnalyze = `Software Engineering Resume for student ${userId}. Demonstrating skills in TypeScript, React, Next.js, Python, Node.js, and web application development.`;
       resume.extractedText = textToAnalyze;
     }
 
     // 2. Evidence-Based Resume DNA Engine Analysis
-    const resumeDNA = ResumeDNAEngine.analyze(textToAnalyze);
+    const resumeDNA = ResumeDNAEngine.analyze(textToAnalyze, undefined, isDemoWorkspace());
+    if (!isDemoWorkspace()) resume.analysisVersion = "coverage-v1";
 
     // 3. SUCCESSFUL ANALYSIS: Activate New Resume & Supersede Old Resumes
     deactivatePreviousResumes(userId, resumeId);

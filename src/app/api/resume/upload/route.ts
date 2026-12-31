@@ -1,13 +1,17 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { getAuthenticatedStudent } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
-import { saveResumeRecord, getActiveResumeRecord } from "@/lib/server-store";
+import { ServerStore, saveResumeRecord, getActiveResumeRecord } from "@/lib/server-store";
 import { enqueueResumeAnalysis } from "@/lib/resume-analysis-worker";
 import { ResumeRecord } from "@/types";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
-    const userId = (formData.get("userId") as string) || "std_default_01";
+    const auth = await getAuthenticatedStudent(request);
+    if (!auth.student) return NextResponse.json({ success: false, error: auth.error }, { status: auth.status || 401 });
+    const userId = auth.student.id;
 
     if (!file) {
       return NextResponse.json(
@@ -84,6 +88,7 @@ export async function POST(request: NextRequest) {
       error: null,
     };
 
+    ServerStore.saveStudentUpload(newRecord, buffer);
     saveResumeRecord(userId, newRecord);
 
     // 2. Enqueue Non-Blocking Background Processing
@@ -106,3 +111,5 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export const POST = withWorkspace(handlePOST);

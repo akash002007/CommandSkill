@@ -12,16 +12,14 @@ import {
   AdminProfile,
   CollegeProfile,
 } from "@/types";
-import { defaultStudentUser, defaultRecruiterUser, defaultAdminUser, defaultCollegeUser } from "@/data/mock-users";
-import { isUniversityEmail } from "@/lib/utils";
-import { isStudentVerificationApproved } from "@/lib/onboarding-workflow";
+import { isDemoAccount } from "@/lib/demo-accounts";
 
 interface AuthContextType {
   user: User | null;
   role: UserRole;
   isAuthenticated: boolean;
   isLoaded: boolean;
-  login: (email: string, role: UserRole, name?: string) => void;
+  isDemo: boolean;
   loginWithGoogle: (
     credential: string,
     role?: UserRole,
@@ -92,7 +90,7 @@ interface AuthContextType {
     redirectUrl?: string;
     error?: string;
   }>;
-  updateStudentProfile: (updates: Partial<StudentProfile>) => void;
+  updateStudentProfile: (updates: Partial<StudentProfile>) => Promise<boolean>;
   updateRecruiterProfile: (updates: Partial<RecruiterProfile>) => void;
   submitStudentVerification: (data: {
     verificationType: VerificationType;
@@ -327,63 +325,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const login = (email: string, rawRole: UserRole, customName?: string) => {
-    let authenticatedUser: User;
-    const selectedRole = normalizeRole(rawRole);
-
-    if (["RECRUITER", "COMPANY_ADMIN"].includes(selectedRole)) {
-      authenticatedUser = {
-        ...defaultRecruiterUser,
-        email: email || defaultRecruiterUser.email,
-        name: customName || defaultRecruiterUser.name,
-        role: selectedRole,
-      };
-    } else if (["COLLEGE_ADMIN", "COLLEGE_PLACEMENT_OFFICER"].includes(selectedRole)) {
-      authenticatedUser = {
-        ...defaultCollegeUser,
-        email: email || defaultCollegeUser.email,
-        name: customName || defaultCollegeUser.name,
-        role: selectedRole,
-      } as CollegeProfile;
-    } else if (["PLATFORM_ADMIN", "SUPER_ADMIN", "VERIFICATION_OFFICER"].includes(selectedRole)) {
-      authenticatedUser = {
-        ...defaultAdminUser,
-        email: email || defaultAdminUser.email,
-        name: customName || defaultAdminUser.name,
-        role: selectedRole,
-      } as AdminProfile;
-    } else {
-      authenticatedUser = {
-        ...defaultStudentUser,
-        email: email || defaultStudentUser.email,
-        name: customName || defaultStudentUser.name,
-        role: selectedRole,
-      };
-    }
-
-    setUser(authenticatedUser);
-    setRole(selectedRole);
-    persistSession(authenticatedUser, selectedRole);
-
-    // Sync if student
-    if ((selectedRole || "").toLowerCase() === "student") {
-      fetch(`/api/student/verification?studentId=${encodeURIComponent(authenticatedUser.id)}`)
-        .then((r) => r.json())
-        .then((d) => {
-          if (d.student) {
-            const synched: StudentProfile = {
-              ...(authenticatedUser as StudentProfile),
-              ...d.student,
-              verificationStatus: d.student.verificationStatus || d.verificationStatus,
-            };
-            setUser(synched);
-            persistSession(synched, "student");
-          }
-        })
-        .catch(() => {});
-    }
-  };
-
   const loginWithGoogle = async (
     credential: string,
     targetRole: UserRole = "STUDENT",
@@ -582,7 +523,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           role: "student",
           name: basicData.name.trim(),
           email: basicData.email.trim(),
-          password: basicData.password || "commandskill123",
+          password: basicData.password,
           university: basicData.university.trim(),
         }),
       });
@@ -617,25 +558,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw err;
       }
 
-      // Fallback local registration if network completely unavailable
-      const isUni = isUniversityEmail(basicData.email);
-      const fallbackStudent: StudentProfile = {
-        ...defaultStudentUser,
-        id: `student_${Date.now()}`,
-        name: basicData.name.trim(),
-        email: basicData.email.trim(),
-        university: basicData.university.trim(),
-        role: "student",
-        hasUniversityEmail: isUni,
-        isUniversityEmail: isUni,
-        accountStatus: isUni ? "onboarding_complete" : "account_created",
-        verificationStatus: isUni ? "approved" : "not_submitted",
-        onboardingCompleted: isUni,
-      };
-      setUser(fallbackStudent);
-      setRole("STUDENT");
-      persistSession(fallbackStudent, "STUDENT");
-      return fallbackStudent;
+      throw new Error("Could not reach the registration server. Check your connection and try again.");
     }
   };
 
@@ -706,20 +629,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw err;
       }
 
-      const fallbackRecruiter: RecruiterProfile = {
-        ...defaultRecruiterUser,
-        id: `recruiter_${Date.now()}`,
-        name: data.name.trim(),
-        email: data.email.trim(),
-        phone: data.phone?.trim() || "",
-        role: "recruiter",
-        company: data.companyName.trim() || "Enterprise Partner",
-        verificationStatus: "Recruiter Verified",
-      };
-      setUser(fallbackRecruiter);
-      setRole("RECRUITER");
-      persistSession(fallbackRecruiter, "RECRUITER");
-      return fallbackRecruiter;
+      throw new Error("Registration server unavailable. Please try again.");
     }
   };
 
@@ -759,6 +669,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     error?: string;
   }> => {
     try {
+      if (!isDemoAccount(user?.id)) {
+        return { success: false, error: "Role switching is available only in demo sessions." };
+      }
       // 1. Properly terminate or clear previous authenticated user state from local storage & cookies
       localStorage.removeItem(AUTH_STORAGE_KEY);
       localStorage.removeItem(ROLE_STORAGE_KEY);
@@ -835,57 +748,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const updateStudentProfile = (updates: Partial<StudentProfile>) => {
-    if (!user || (user.role || "").toLowerCase() !== "student") return;
-    const currentStudent = user as StudentProfile;
-    const isApproved = isStudentVerificationApproved(currentStudent);
-
-    const safeUpdates: Partial<StudentProfile> = { ...updates };
-    if (!isApproved) {
-      if (safeUpdates.onboardingCompleted === true) {
-        safeUpdates.onboardingCompleted = false;
+  const updateStudentProfile = async (updates: Partial<StudentProfile>): Promise<boolean> => {
+    if (!user || user.role?.toLowerCase() !== "student") return false;
+    try {
+      const res = await fetch("/api/student/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updates),
+      });
+      if (!res.ok) {
+        if (res.status === 403) await refreshUserSession();
+        return false;
       }
-      if (
-        safeUpdates.accountStatus === "profile_complete" ||
-        safeUpdates.accountStatus === "onboarding_complete"
-      ) {
-        safeUpdates.accountStatus = "account_created";
-      }
+      const { student } = await res.json();
+      if (student?.id !== user.id) return false;
+      const synced = { ...user, ...student, role: normalizeRole(student.role) };
+      setUser(synced);
+      persistSession(synced, synced.role);
+      return true;
+    } catch {
+      return false;
     }
-
-    setUser((prev) => {
-      if (!prev || (prev.role || "").toLowerCase() !== "student") return prev;
-      const updated = { ...prev, ...safeUpdates } as StudentProfile;
-      persistSession(updated, updated.role);
-      return updated;
-    });
-
-    // Push editable fields to student profile API so backend remains authoritative
-    fetch("/api/student/profile", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(safeUpdates),
-    })
-      .then(async (res) => {
-        if (res.ok) {
-          const data = await res.json().catch(() => null);
-          if (data?.student) {
-            setUser((prev) => {
-              if (!prev) return prev;
-              const synced = {
-                ...prev,
-                ...data.student,
-                role: normalizeRole(data.student.role || "STUDENT"),
-              } as StudentProfile;
-              persistSession(synced, synced.role);
-              return synced;
-            });
-          }
-        } else if (res.status === 403) {
-          refreshUserSession();
-        }
-      })
-      .catch(() => {});
   };
 
   const submitStudentVerification = async (data: {
@@ -918,11 +801,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       studentName: student?.name || "Student",
       email: student?.email || "student@university.edu",
       college: data.college || student?.university || "University",
-      degree: data.degree || student?.degree || "B.Tech",
-      branch: data.branch || student?.branch || student?.specialization || "Computer Science",
-      year: data.year || student?.yearOfStudy || "3rd Year",
-      studentIdNumber: data.studentIdNumber || "STU-2026-REG",
-      graduationYear: data.graduationYear || String(student?.graduationYear || 2027),
+      degree: data.degree || student?.degree || (isDemoAccount(user?.id) ? "B.Tech" : ""),
+      branch: data.branch || student?.branch || student?.specialization || (isDemoAccount(user?.id) ? "Computer Science" : ""),
+      year: data.year || student?.yearOfStudy || (isDemoAccount(user?.id) ? "3rd Year" : ""),
+      studentIdNumber: data.studentIdNumber || student?.studentId || student?.institutionalId || (isDemoAccount(user?.id) ? "STU-2026-REG" : ""),
+      graduationYear: data.graduationYear || String(student?.graduationYear || (isDemoAccount(user?.id) ? 2027 : "")),
       phone: student?.phone,
       verificationType: data.verificationType,
       documentName: data.documentName,
@@ -1010,50 +893,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     verificationStatus: VerificationStatus;
   }> => {
     const student = user as StudentProfile;
-    const studentId = student?.id || "student_01";
-
-    try {
-      const res = await fetch("/api/student/verification/manual-review", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          studentId,
-          documentId: data.documentId,
-          reason: data.reason,
-          documentName: data.documentName,
-          documentSize: data.documentSize,
-        }),
-      });
-
-      if (res.ok) {
-        const json = await res.json();
-        const updatedProfile: StudentProfile = {
-          ...student,
-          verificationStatus: "manual_review_requested",
-        };
-        setUser(updatedProfile);
-        persistSession(updatedProfile, normalizeRole(updatedProfile.role || "STUDENT"));
-        return {
-          success: true,
-          status: "MANUAL_REVIEW_REQUESTED",
-          verificationStatus: "manual_review_requested",
-        };
-      }
-    } catch (err) {
-      console.warn("Manual review request error:", err);
+    const res = await fetch("/api/student/verification/manual-review", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success || json.student?.id !== student.id) {
+      throw new Error(json.error || "Manual review could not be submitted.");
     }
-
-    const fallbackProfile: StudentProfile = {
-      ...student,
-      verificationStatus: "manual_review_requested",
-    };
-    setUser(fallbackProfile);
-    persistSession(fallbackProfile, normalizeRole(fallbackProfile.role || "STUDENT"));
-    return {
-      success: true,
-      status: "MANUAL_REVIEW_REQUESTED",
-      verificationStatus: "manual_review_requested",
-    };
+    const updated = { ...student, ...json.student, role: student.role };
+    setUser(updated);
+    persistSession(updated, normalizeRole(student.role));
+    return json;
   };
 
   const resubmitStudentVerification = async (data: {
@@ -1213,7 +1065,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       role,
       isAuthenticated: !!user,
       isLoaded,
-      login,
+      isDemo: isDemoAccount(user?.id),
       loginWithCredentials,
       loginWithGoogle,
       loginWithDemo,

@@ -6,7 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { MoreHorizontal } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
-import { isStudentVerified } from "@/lib/student-access-policy";
+import { canAccessStudentFeatures } from "@/lib/student-access-policy";
 import { cn } from "@/lib/utils";
 import { isRouteActive } from "@/components/shared/sidebar/SidebarShell";
 import {
@@ -54,7 +54,7 @@ export function StudentMobileNav() {
   const drawerGroups = useMemo(
     () =>
       getStudentMoreDrawerGroups({
-        isStudentVerified: isStudentVerified(user),
+        isStudentVerified: canAccessStudentFeatures(user),
         activeApplicationsCount,
         unreadNotificationsCount,
       }),

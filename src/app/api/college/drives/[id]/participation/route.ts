@@ -1,10 +1,11 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedCollege } from "@/lib/supabase/server";
 import { ServerStore } from "@/lib/server-store";
 import { getRecruitmentDriveById } from "@/lib/recruitment-store";
 import { CollegeParticipationStatus } from "@/types";
 
-export async function PATCH(
+async function handlePATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -49,3 +50,5 @@ export async function PATCH(
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
+
+export const PATCH = withWorkspace(handlePATCH);

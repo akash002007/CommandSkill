@@ -1,7 +1,8 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getActiveResumeRecord, getResumeHistory } from "@/lib/server-store";
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const userId = searchParams.get("userId") || "std_default_01";
 
@@ -15,3 +16,5 @@ export async function GET(request: NextRequest) {
     historyCount: history.length,
   });
 }
+
+export const GET = withWorkspace(handleGET);

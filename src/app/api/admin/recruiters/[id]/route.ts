@@ -1,9 +1,10 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 import { requireRole } from "@/lib/authorization";
 import { AdminUserStatus } from "@/types";
 
-export async function PATCH(
+async function handlePATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -54,3 +55,5 @@ export async function PATCH(
     message: `Recruiter status updated to ${status}`,
   });
 }
+
+export const PATCH = withWorkspace(handlePATCH);

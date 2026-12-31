@@ -1,13 +1,20 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { getAuthenticatedStudent } from "@/lib/supabase/server";
+import { studentFeatureDenial } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
-import { saveCertificate, getCertificates } from "@/lib/server-store";
+import { ServerStore, saveCertificate, getCertificates } from "@/lib/server-store";
 import { enqueueCertificateAnalysis } from "@/lib/certificate-analysis-worker";
 import { CertificateRecord } from "@/types";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
+  const denial = await studentFeatureDenial(request);
+  if (denial) return denial;
   try {
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
-    const userId = (formData.get("userId") as string) || "std_default_01";
+    const auth = await getAuthenticatedStudent(request);
+    if (!auth.student) return NextResponse.json({ success: false, error: auth.error }, { status: auth.status || 401 });
+    const userId = auth.student.id;
 
     if (!file) {
       return NextResponse.json(
@@ -111,6 +118,7 @@ export async function POST(request: NextRequest) {
       error: null,
     };
 
+    ServerStore.saveStudentUpload(newRecord, buffer);
     saveCertificate(userId, newRecord);
 
     // 5. Enqueue Non-Blocking Background Analysis
@@ -133,3 +141,5 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export const POST = withWorkspace(handlePOST);

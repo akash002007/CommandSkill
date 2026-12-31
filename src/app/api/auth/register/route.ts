@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { ServerStore } from "@/lib/server-store";
+import { ServerStore, persistStoreToDisk } from "@/lib/server-store";
 import { signAccessToken, signRefreshToken } from "@/lib/auth-jwt";
 import { UserRole } from "@/types";
 
@@ -50,9 +50,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    persistStoreToDisk();
     const { user, role: canonicalRole, redirectUrl } = regResult;
 
-    const companyId = (user as any).companyId || (canonicalRole === "RECRUITER" ? "comp_new" : undefined);
+    const companyId = (user as any).companyId;
     const collegeId = (user as any).collegeId;
 
     // Issue signed JWT access and refresh tokens

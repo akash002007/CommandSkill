@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { isDemoAccount } from "@/lib/demo-accounts";
 import { ServerStore } from "@/lib/server-store";
 import { signAccessToken, signRefreshToken } from "@/lib/auth-jwt";
 import { UserRole } from "@/types";
@@ -42,8 +43,8 @@ export async function POST(req: NextRequest) {
 
     const { user, role: canonicalRole, redirectUrl } = authResult;
 
-    const companyId = (user as any).companyId || (canonicalRole === "RECRUITER" ? "comp_stripe" : undefined);
-    const collegeId = (user as any).collegeId || (canonicalRole === "STUDENT" || canonicalRole === "COLLEGE_ADMIN" ? "col_stanford" : undefined);
+    const companyId = (user as any).companyId || (user.id === "recruiter_01" ? "comp_stripe" : undefined);
+    const collegeId = (user as any).collegeId || (isDemoAccount(user.id) && (canonicalRole === "STUDENT" || canonicalRole === "COLLEGE_ADMIN") ? "col_stanford" : undefined);
 
     // Issue signed JWT access and refresh tokens
     const accessToken = await signAccessToken(

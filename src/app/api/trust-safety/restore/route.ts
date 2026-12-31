@@ -1,8 +1,9 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { TrustSafetyEngine } from "@/lib/trust-safety-engine";
 import { requireRole } from "@/lib/authorization";
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const { user: actor, errorResponse } = await requireRole(req, [
     "PLATFORM_ADMIN",
     "SUPER_ADMIN",
@@ -42,3 +43,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: err.message || "Failed to restore target" }, { status: 500 });
   }
 }
+
+export const POST = withWorkspace(handlePOST);

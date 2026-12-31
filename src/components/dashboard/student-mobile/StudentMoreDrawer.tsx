@@ -61,7 +61,7 @@ export function StudentMoreDrawer({
   currentSearch,
   groups,
 }: StudentMoreDrawerProps) {
-  const { user, switchRole, logout } = useAuth();
+  const { isDemo, user, switchRole, logout } = useAuth();
   const { theme, setTheme } = useTheme();
   const {
     strength: profileStrength,
@@ -322,8 +322,8 @@ export function StudentMoreDrawer({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <button
+            <div className={isDemo ? "grid grid-cols-2 gap-2" : "grid grid-cols-1"}>
+              {isDemo && (<button
                 type="button"
                 onClick={async () => {
                   onClose();
@@ -334,7 +334,7 @@ export function StudentMoreDrawer({
               >
                 <ArrowLeftRight className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                 <span>Switch Role</span>
-              </button>
+              </button>)}
 
               <button
                 type="button"

@@ -1,9 +1,10 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRecruiter } from "@/lib/supabase/server";
 import { getQuestions, saveQuestion } from "@/lib/assessment-engine";
 import { QuestionSource } from "@/types";
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const auth = await getAuthenticatedRecruiter(request);
     if (!auth.recruiter) {
@@ -39,7 +40,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const auth = await getAuthenticatedRecruiter(request);
     if (!auth.recruiter) {
@@ -59,3 +60,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
+
+export const GET = withWorkspace(handleGET);
+export const POST = withWorkspace(handlePOST);

@@ -1,3 +1,5 @@
+import { scoreLeetCode } from "./platform-scoring";
+import { isDemoWorkspace } from "./workspace-scope";
 import { LeetCodeConnection, LeetCodeDNA } from "@/types";
 
 export type LeetCodeApiErrorKind = "NOT_FOUND" | "TIMEOUT" | "UNAVAILABLE" | "GRAPHQL_ERROR";
@@ -175,16 +177,8 @@ export class LeetCodeEngine {
 
     // 1. Calculate Deterministic LeetCode DNA Score (0 - 100)
     // Solved problems volume (max 35 pts)
-    const solvedPts = Math.min(Math.round(totalProblemsSolved / 8), 35);
-    // Medium & Hard problem depth (max 35 pts)
-    const depthPts = Math.min(Math.round(mediumSolved * 0.3 + hardSolved * 1.2), 35);
-    // Contest rating (max 20 pts)
-    const contestPts = contestRating > 0 ? Math.min(Math.round(contestRating / 100), 20) : 0;
-    // Activity & contest count (max 10 pts)
-    const participationPts = Math.min(contestsCount * 2, 10);
-
-    const rawScore = solvedPts + depthPts + contestPts + participationPts;
-    const finalScore = Math.min(Math.max(rawScore, 50), 98);
+    const { score: rawScore, confidence: coverage } = scoreLeetCode(totalProblemsSolved, mediumSolved, hardSolved, contestRating, contestsCount);
+    const finalScore = (isDemoWorkspace() ? Math.min(Math.max(rawScore, 50), 98) : Math.min(100, Math.max(0, rawScore)));
 
     // 2. Generate Evidence Items for Career DNA
     const evidence: Array<{
@@ -204,7 +198,7 @@ export class LeetCodeEngine {
         entity: `LeetCode @${leetcodeId}`,
         skill: "Data Structures & Algorithms",
         text: `Solved ${totalProblemsSolved} verified problems on LeetCode (${easySolved} Easy, ${mediumSolved} Medium, ${hardSolved} Hard).`,
-        confidence: 96,
+        confidence: isDemoWorkspace() ? 96 : coverage,
         source: "LeetCode",
       });
     }
@@ -215,7 +209,7 @@ export class LeetCodeEngine {
         entity: `LeetCode @${leetcodeId}`,
         skill: "Complex Problem Solving",
         text: `Completed ${mediumSolved + hardSolved} Medium and Hard algorithmic challenges on LeetCode.`,
-        confidence: 93,
+        confidence: isDemoWorkspace() ? 93 : coverage,
         source: "LeetCode",
       });
     }
@@ -226,7 +220,7 @@ export class LeetCodeEngine {
         entity: `LeetCode @${leetcodeId}`,
         skill: "Competitive Programming",
         text: `Attained a LeetCode contest rating of ${contestRating} (${contestRank}) across ${contestsCount} rated contests.`,
-        confidence: 95,
+        confidence: isDemoWorkspace() ? 95 : coverage,
         source: "LeetCode",
       });
     }
@@ -250,7 +244,7 @@ export class LeetCodeEngine {
 
     const dna: LeetCodeDNA = {
       score: finalScore,
-      confidence: 95,
+      confidence: isDemoWorkspace() ? 95 : coverage,
       leetcodeId,
       totalSolved: totalProblemsSolved,
       easySolved,

@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/Button";
 import { CompactDNAHelix } from "@/components/career-dna/CompactDNAHelix";
 import { getCareerDNAScoreRating } from "@/components/career-dna/career-dna-dimensions";
 import { useAuth } from "@/context/AuthContext";
-import { isStudentVerified } from "@/lib/student-access-policy";
+import { canAccessStudentFeatures } from "@/lib/student-access-policy";
 import { getClientAuthHeaders } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
@@ -109,7 +109,7 @@ export function CareerDNASummaryCard({ userId }: CareerDNASummaryCardProps) {
   };
 
   // 0. Verification Lock State (compact layout preserving verification policy)
-  if (!isStudentVerified(user)) {
+  if (!canAccessStudentFeatures(user)) {
     return (
       <Card
         data-testid="career-dna-summary-card"

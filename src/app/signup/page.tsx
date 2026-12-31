@@ -31,7 +31,6 @@ import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { UserRole } from "@/types";
-import { isUniversityEmail } from "@/lib/utils";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -209,13 +208,8 @@ export default function SignupPage() {
         password,
       });
 
-      const isUni = isUniversityEmail(email);
-      if (isUni) {
-        success(`Account created! Institutional email verified for ${universityOrCompany || "your university"}.`);
-      } else {
-        success("Account created successfully! Welcome to CommandSkill.");
-      }
-      window.location.href = isUni ? "/dashboard" : "/onboarding?step=verification";
+      success("Account created. Complete student verification to continue.");
+      window.location.href = "/onboarding?step=verification";
     } catch (err: any) {
       const msg = err?.message || "An unexpected error occurred during registration.";
       setErrors({ global: msg });

@@ -1,5 +1,6 @@
 "use client";
 
+import { useAuth } from "@/context/AuthContext";
 import React from "react";
 import { usePathname } from "next/navigation";
 import { AdminHeader, AdminSidebar } from "@/components/admin/AdminLayoutShell";
@@ -29,6 +30,7 @@ const pageMeta: Array<{ match: (path: string) => boolean; title: string; subtitl
 ];
 
 export function AdminScaffold({ children }: { children: React.ReactNode }) {
+  const { isDemo } = useAuth();
   const pathname = usePathname();
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = React.useState(false);
   const meta =
@@ -45,7 +47,7 @@ export function AdminScaffold({ children }: { children: React.ReactNode }) {
         <AdminHeader
           title={meta.title}
           subtitle={meta.subtitle}
-          notifications={adminNotifications}
+          notifications={isDemo ? adminNotifications : []}
           onOpenMobileMenu={() => setIsMobileDrawerOpen(true)}
         />
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full mx-auto">{children}</main>

@@ -1,3 +1,4 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
@@ -5,9 +6,10 @@ import { DocumentVerificationService } from "@/lib/document-verification-service
 import { DocumentAccessPolicy } from "@/lib/document-access-policy";
 import { DocumentRecord, DocumentType, DocumentVerificationAttempt } from "@/types";
 
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   try {
-    const { user } = await getAuthenticatedUser(req);
+    const { user } = await getAuthenticatedUser(req, undefined, false);
+    if (!user) return NextResponse.json({ success: false, error: "Sign in required." }, { status: 401 });
     const { searchParams } = new URL(req.url);
     const requestedUserId = searchParams.get("userId") || undefined;
     const status = searchParams.get("status") || undefined;
@@ -33,7 +35,7 @@ export async function GET(req: NextRequest) {
       }
     } else {
       // Student only accesses own documents
-      const targetId = user?.id || requestedUserId || "std_default_01";
+      const targetId = user.id;
       docs = ServerStore.getDocumentsByUserId(targetId);
 
       if (status && status !== "All") {
@@ -53,6 +55,7 @@ export async function GET(req: NextRequest) {
       docs = docs.filter((d) => DocumentAccessPolicy.canViewDocument(user, d));
     }
 
+    docs.sort((a, b) => Date.parse(b.uploadedAt) - Date.parse(a.uploadedAt));
     return NextResponse.json({
       success: true,
       count: docs.length,
@@ -67,15 +70,15 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
-    const { user } = await getAuthenticatedUser(req);
+    const { user } = await getAuthenticatedUser(req, undefined, false);
+    if (!user) return NextResponse.json({ success: false, error: "Sign in required." }, { status: 401 });
     const formData = await req.formData();
 
     const file = formData.get("file") as File | null;
     const documentType = (formData.get("documentType") as DocumentType) || "OTHER";
     const expiresAt = (formData.get("expiresAt") as string) || null;
-    const customUserId = (formData.get("userId") as string) || undefined;
 
     if (!file) {
       return NextResponse.json(
@@ -84,7 +87,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const userId = user?.id || customUserId || "std_default_01";
+    const userId = user.id;
     const student = ServerStore.getStudentProfileById(userId);
 
     // Read buffer
@@ -242,3 +245,6 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const GET = withWorkspace(handleGET);
+export const POST = withWorkspace(handlePOST);

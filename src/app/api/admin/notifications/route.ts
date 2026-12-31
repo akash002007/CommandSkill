@@ -1,8 +1,9 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 import { requireRole } from "@/lib/authorization";
 
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const { errorResponse } = await requireRole(req, [
     "PLATFORM_ADMIN",
     "SUPER_ADMIN",
@@ -16,7 +17,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ success: true, count: notifications.length, notifications });
 }
 
-export async function PATCH(req: NextRequest) {
+async function handlePATCH(req: NextRequest) {
   const { errorResponse } = await requireRole(req, [
     "PLATFORM_ADMIN",
     "SUPER_ADMIN",
@@ -36,3 +37,6 @@ export async function PATCH(req: NextRequest) {
 
   return NextResponse.json({ success: false, error: "Notification ID required" }, { status: 400 });
 }
+
+export const GET = withWorkspace(handleGET);
+export const PATCH = withWorkspace(handlePATCH);

@@ -1,10 +1,11 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { TrustSafetyEngine } from "@/lib/trust-safety-engine";
 import { requireRole } from "@/lib/authorization";
 import { getAuthenticatedUser } from "@/lib/auth-server";
 import { TrustSafetyEntityType, ReportPriority } from "@/types";
 
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const user = await getAuthenticatedUser(req);
   if (!user) {
     return NextResponse.json({ success: false, error: "Authentication required" }, { status: 401 });
@@ -54,7 +55,7 @@ export async function GET(req: NextRequest) {
   });
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const user = await getAuthenticatedUser(req);
   if (!user) {
     return NextResponse.json({ success: false, error: "Authentication required to submit a report" }, { status: 401 });
@@ -136,3 +137,6 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const GET = withWorkspace(handleGET);
+export const POST = withWorkspace(handlePOST);

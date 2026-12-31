@@ -1,11 +1,15 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { requireVerifiedStudent } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import { getHuggingFaceConnection } from "@/lib/server-store";
 import { enqueueHuggingFaceSync } from "@/lib/huggingface-sync-worker";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
+  const access = await requireVerifiedStudent(request);
+  if (!access.authorized) return access.errorResponse;
   try {
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("userId") || "std_default_01";
+    const userId = access.student.id;
 
     const connection = getHuggingFaceConnection(userId);
     if (!connection) {
@@ -33,3 +37,5 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export const POST = withWorkspace(handlePOST);

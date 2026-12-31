@@ -1,5 +1,7 @@
 "use client";
 
+import { careerAvailability, type CareerGoals } from "@/lib/career-goals";
+import { isDemoAccount } from "@/lib/demo-accounts";
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import {
@@ -60,7 +62,7 @@ interface DimensionDetailModalProps {
   onOpenResumeModal: () => void;
   onRecalculate: () => void;
   isRecalculating: boolean;
-  onUpdateGoals?: (updates: Partial<StudentProfile>) => void;
+  onUpdateGoals?: (updates: Partial<StudentProfile>) => Promise<boolean>;
   onCertificatesChanged?: () => void;
 }
 
@@ -111,21 +113,29 @@ export function DimensionDetailModal({
 }: DimensionDetailModalProps) {
   const student = user as StudentProfile | undefined;
 
-  const [headlineInput, setHeadlineInput] = useState(student?.headline || "");
-  const [specializationInput, setSpecializationInput] = useState(
-    student?.specialization || ""
-  );
-  const [statusInput, setStatusInput] = useState<StudentProfile["status"]>(
-    student?.status || "Open to Summer 2026 Internships"
-  );
+  const demo = isDemoAccount(student?.id);
+  const savedRole = demo ? student?.headline || "" : student?.careerGoals?.targetRole || "";
+  const savedFocus = demo ? student?.specialization || "" : student?.careerGoals?.focus || "";
+  const savedStatus = demo
+    ? student?.status || "Open to Summer 2026 Internships"
+    : student?.careerGoals?.availability || "";
+  const [headlineInput, setHeadlineInput] = useState(savedRole);
+  const [specializationInput, setSpecializationInput] = useState(savedFocus);
+  const [statusInput, setStatusInput] = useState<string>(savedStatus);
+  const [savingGoals, setSavingGoals] = useState(false);
   const [goalsSavedFeedback, setGoalsSavedFeedback] = useState(false);
 
   useEffect(() => {
-    setHeadlineInput(student?.headline || "");
-    setSpecializationInput(student?.specialization || "");
-    setStatusInput(student?.status || "Open to Summer 2026 Internships");
-    setGoalsSavedFeedback(false);
-  }, [dimension?.id, student?.headline, student?.specialization, student?.status]);
+    setHeadlineInput(savedRole);
+    setSpecializationInput(savedFocus);
+    setStatusInput(savedStatus);
+  }, [dimension?.id, student?.id, savedRole, savedFocus, savedStatus]);
+
+  useEffect(() => {
+    if (!goalsSavedFeedback) return;
+    const timer = setTimeout(() => setGoalsSavedFeedback(false), 2500);
+    return () => clearTimeout(timer);
+  }, [goalsSavedFeedback]);
 
   useEffect(() => {
     if (!dimension) return;
@@ -154,16 +164,27 @@ export function DimensionDetailModal({
       d.expiryStatus !== "EXPIRED"
   );
 
-  const handleSaveGoals = (e: React.FormEvent) => {
+  const handleSaveGoals = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!onUpdateGoals) return;
-    onUpdateGoals({
-      headline: headlineInput.trim(),
-      specialization: specializationInput.trim(),
-      status: statusInput,
-    });
-    setGoalsSavedFeedback(true);
-    setTimeout(() => setGoalsSavedFeedback(false), 2500);
+    if (!onUpdateGoals || savingGoals) return;
+    setSavingGoals(true);
+    setGoalsSavedFeedback(false);
+    try {
+      const saved = await onUpdateGoals(demo ? {
+        headline: headlineInput.trim(),
+        specialization: specializationInput.trim(),
+        status: statusInput as StudentProfile["status"],
+      } : {
+        careerGoals: {
+          targetRole: headlineInput.trim(),
+          focus: specializationInput.trim(),
+          availability: statusInput as CareerGoals["availability"],
+        },
+      });
+      setGoalsSavedFeedback(saved);
+    } finally {
+      setSavingGoals(false);
+    }
   };
 
   return (
@@ -236,7 +257,7 @@ export function DimensionDetailModal({
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-500 flex items-center gap-1.5">
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      Verified Technical Skills ({verifiedSkills.length})
+                      {demo ? "Verified Technical Skills" : "Skills with evidence"} ({verifiedSkills.length})
                     </h3>
                     <span className="text-[11px] text-muted-foreground">
                       Backed by GitHub &amp; evidence analysis
@@ -269,7 +290,7 @@ export function DimensionDetailModal({
                             />
                           </div>
                           <p className="text-[11px] text-muted-foreground">
-                            {sk.evidenceCount} verified evidence source
+                            {sk.evidenceCount} {demo ? "verified " : ""}evidence source
                             {sk.evidenceCount === 1 ? "" : "s"}
                           </p>
                         </div>
@@ -320,7 +341,7 @@ export function DimensionDetailModal({
           {/* 2. PROJECTS DETAIL */}
           {dimension.id === "projects" && (() => {
             const verifiedProjects = Array.isArray(careerDNA?.featuredProjects)
-              ? careerDNA.featuredProjects
+              ? careerDNA.featuredProjects.filter(p => demo || p.id.startsWith("project_gh_"))
               : [];
             const profileProjects = Array.isArray(student?.projects)
               ? student.projects
@@ -856,16 +877,17 @@ export function DimensionDetailModal({
                   </div>
                 )}
 
-                <form onSubmit={handleSaveGoals} className="space-y-4">
+                <form onChange={() => setGoalsSavedFeedback(false)} onSubmit={handleSaveGoals} className="space-y-4">
                   <div className="space-y-1.5">
                     <label
                       htmlFor="career-goal-headline"
                       className="text-xs font-semibold text-foreground block"
                     >
-                      Target Role / Professional Headline
+                      {demo ? "Target Role / Professional Headline" : "Target Role"}
                     </label>
                     <input
                       id="career-goal-headline"
+                      maxLength={demo ? undefined : 160}
                       type="text"
                       value={headlineInput}
                       onChange={(e) => setHeadlineInput(e.target.value)}
@@ -884,6 +906,7 @@ export function DimensionDetailModal({
                       </label>
                       <input
                         id="career-goal-spec"
+                      maxLength={demo ? undefined : 160}
                         type="text"
                         value={specializationInput}
                         onChange={(e) => setSpecializationInput(e.target.value)}
@@ -903,11 +926,12 @@ export function DimensionDetailModal({
                         id="career-goal-status"
                         value={statusInput}
                         onChange={(e) =>
-                          setStatusInput(e.target.value as StudentProfile["status"])
+                          setStatusInput(e.target.value)
                         }
                         className="w-full rounded-xl bg-background border border-border px-3.5 py-2.5 text-xs sm:text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-blue-500/40"
                       >
-                        {AVAILABILITY_OPTIONS.map((opt) => (
+                        {!demo && <option value="">Select availability</option>}
+                        {(demo ? AVAILABILITY_OPTIONS : careerAvailability).map((opt) => (
                           <option key={opt} value={opt}>
                             {opt}
                           </option>
@@ -920,10 +944,12 @@ export function DimensionDetailModal({
                     <span className="text-[11px] text-muted-foreground">
                       {goalsSavedFeedback
                         ? "Career goals updated successfully."
-                        : "Self-reported goals tailor drive recommendations."}
+                        : demo ? "Self-reported goals tailor drive recommendations."
+                        : "Your target role, focus and availability each count for one third of completion."}
                     </span>
                     <Button
                       type="submit"
+                      disabled={savingGoals}
                       variant="primary"
                       size="sm"
                       className="text-xs bg-blue-600 hover:bg-blue-700 text-white font-semibold"

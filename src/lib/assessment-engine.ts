@@ -1,3 +1,4 @@
+import { isDemoWorkspace, scopedStore } from "./workspace-scope";
 import fs from "fs";
 import path from "path";
 import { scheduleDiskPersist } from "@/lib/disk-persist";
@@ -541,10 +542,10 @@ function initializeAssessmentStore(): AssessmentStoreState {
   return initialStore;
 }
 
-function loadAssessmentStoreFromDisk(storeObj: AssessmentStoreState): void {
+function loadAssessmentStoreFromDisk(storeObj: AssessmentStoreState, file = ASSESSMENT_DB_FILE): void {
   try {
-    if (!fs.existsSync(ASSESSMENT_DB_FILE)) return;
-    const raw = fs.readFileSync(ASSESSMENT_DB_FILE, "utf-8");
+    if (!fs.existsSync(file)) return;
+    const raw = fs.readFileSync(file, "utf-8");
     if (!raw.trim()) return;
     const data = JSON.parse(raw);
 
@@ -589,7 +590,9 @@ function loadAssessmentStoreFromDisk(storeObj: AssessmentStoreState): void {
 }
 
 function persistAssessmentStoreToDisk(): void {
-  scheduleDiskPersist("assessment", ASSESSMENT_DB_FILE, () => ({
+  const demo = isDemoWorkspace();
+  const assessmentStore = demo ? demoAssessments : liveAssessments;
+  scheduleDiskPersist(demo ? "assessment" : "live-assessment", demo ? ASSESSMENT_DB_FILE : liveAssessmentFile, () => ({
     questions: Array.from(assessmentStore.questions.entries()),
     assessments: Array.from(assessmentStore.assessments.entries()),
     attempts: Array.from(assessmentStore.attempts.entries()),
@@ -600,8 +603,20 @@ function persistAssessmentStoreToDisk(): void {
   }));
 }
 
-export const assessmentStore: AssessmentStoreState =
-  globalThis.__COMMANDSKILL_ASSESSMENT_STORE__ ?? initializeAssessmentStore();
+const liveAssessmentFile = path.join(process.cwd(), ".data", "live-assessments.json");
+declare global {
+  var liveAssessmentData: AssessmentStoreState | undefined;
+}
+const liveAssessments: AssessmentStoreState = globalThis.liveAssessmentData ?? {
+  questions: new Map(), assessments: new Map(), attempts: new Map(), integrityEvents: new Map(),
+  objections: new Map(), authorizations: new Map(), importHistory: new Map(),
+};
+if (!globalThis.liveAssessmentData) {
+  loadAssessmentStoreFromDisk(liveAssessments, liveAssessmentFile);
+  globalThis.liveAssessmentData = liveAssessments;
+}
+const demoAssessments = globalThis.__COMMANDSKILL_ASSESSMENT_STORE__ ??= initializeAssessmentStore();
+export const assessmentStore = scopedStore(liveAssessments, demoAssessments);
 
 // Safeguard existing long-running global store if new maps were added
 if (!assessmentStore.questions) assessmentStore.questions = new Map();
@@ -627,7 +642,7 @@ assessmentStore.attempts.forEach((att) => {
 });
 
 if (process.env.NODE_ENV !== "production") {
-  globalThis.__COMMANDSKILL_ASSESSMENT_STORE__ = assessmentStore;
+  globalThis.__COMMANDSKILL_ASSESSMENT_STORE__ = demoAssessments;
 }
 
 export function getAssessmentAttempt(assessmentId: string, studentId: string): AssessmentAttempt | null {

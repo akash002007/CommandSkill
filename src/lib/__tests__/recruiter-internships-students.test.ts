@@ -1,3 +1,4 @@
+import { ServerStore } from "../server-store";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -78,6 +79,10 @@ describe("Recruiter Internships & Students API Routes", () => {
       role: "RECRUITER",
       company_id: "comp_stripe",
     });
+    const registered = ServerStore.registerUser({
+      name: "Live Candidate", email: "live@example.org", role: "student", password: "test-only",
+    });
+    if ("error" in registered) assert.fail(registered.error);
     const companyAdminToken = await makeToken({
       userId: "recruiter_admin_01",
       role: "COMPANY_ADMIN",
@@ -104,6 +109,8 @@ describe("Recruiter Internships & Students API Routes", () => {
     const dataStu = await resStu.json();
     assert.equal(dataStu.success, true);
     assert.ok(Array.isArray(dataStu.students) && dataStu.students.length > 0);
+    assert.ok(dataStu.students.some((student: { id: string }) => student.id === registered.user.id));
+    assert.ok(!dataStu.students.some((student: { id: string }) => student.id === "cand_1"));
     assert.ok(Array.isArray(dataStu.facets?.skills));
     assert.ok(Array.isArray(dataStu.facets?.universities));
   });
@@ -172,8 +179,13 @@ describe("Recruiter Internships & Students API Routes", () => {
   });
 
   it("enforces company ownership isolation for internships (POST/GET/PATCH) and shortlists", async () => {
+    // Both companies and the candidate must be in the same live workspace.
+    const candidate = ServerStore.registerUser({
+      name: "Test Candidate", email: "candidate@example.org", role: "student", password: "test-only",
+    });
+    if ("error" in candidate) assert.fail(candidate.error);
     const stripeToken = await makeToken({
-      userId: "recruiter_01",
+      userId: "recruiter_stripe_test",
       role: "RECRUITER",
       company_id: "comp_stripe",
     });
@@ -236,7 +248,7 @@ describe("Recruiter Internships & Students API Routes", () => {
           Authorization: `Bearer ${openaiToken}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ studentId: "cand_2" }),
+        body: JSON.stringify({ studentId: candidate.user.id }),
       })
     );
     assert.equal(toggleRes.status, 200);
@@ -251,7 +263,7 @@ describe("Recruiter Internships & Students API Routes", () => {
     );
     const openaiShortlisted = await openaiShortlistedRes.json();
     assert.equal(openaiShortlisted.students.length, 1);
-    assert.equal(openaiShortlisted.students[0].id, "cand_2");
+    assert.equal(openaiShortlisted.students[0].id, candidate.user.id);
   });
 
   it("handles empty datasets, missing/null optional fields, and 1,200+ record scalability cleanly", () => {

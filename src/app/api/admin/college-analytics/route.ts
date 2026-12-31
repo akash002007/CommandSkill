@@ -1,8 +1,9 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 import { requireRole } from "@/lib/authorization";
 
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const { errorResponse } = await requireRole(req, [
     "PLATFORM_ADMIN",
     "SUPER_ADMIN",
@@ -42,3 +43,5 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
+
+export const GET = withWorkspace(handleGET);

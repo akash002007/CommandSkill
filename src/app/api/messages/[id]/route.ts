@@ -1,3 +1,5 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { studentFeatureDenial } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getConversationById,
@@ -5,10 +7,12 @@ import {
   normalizeUserRole,
 } from "@/lib/messaging-engine";
 
-export async function GET(
+async function handleGET(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const denial = await studentFeatureDenial(req);
+  if (denial) return denial;
   try {
     const { id } = await context.params;
     const { searchParams } = new URL(req.url);
@@ -35,10 +39,12 @@ export async function GET(
   }
 }
 
-export async function PATCH(
+async function handlePATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const denial = await studentFeatureDenial(req);
+  if (denial) return denial;
   try {
     const { id } = await context.params;
     const { searchParams } = new URL(req.url);
@@ -64,3 +70,6 @@ export async function PATCH(
     );
   }
 }
+
+export const GET = withWorkspace(handleGET);
+export const PATCH = withWorkspace(handlePATCH);

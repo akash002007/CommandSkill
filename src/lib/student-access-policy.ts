@@ -1,3 +1,4 @@
+import { isDemoAccount } from "./demo-accounts";
 import { StudentProfile, User, AccountAccessStatus } from "@/types";
 
 export type NormalizedVerificationState =
@@ -100,49 +101,58 @@ export function canAccessStudentWorkspace(
 export function canAccessCareerDNA(
   user: StudentProfile | User | null | undefined
 ): boolean {
-  return isStudentVerified(user);
+  return canAccessStudentFeatures(user);
 }
 
 export function canEditCareerDNA(
   user: StudentProfile | User | null | undefined
 ): boolean {
-  return isStudentVerified(user);
+  return canAccessStudentFeatures(user);
 }
 
 export function canAccessConnectedAccounts(
   user: StudentProfile | User | null | undefined
 ): boolean {
-  return isStudentVerified(user);
+  return canAccessStudentFeatures(user);
 }
 
 export function canModifyConnectedAccounts(
   user: StudentProfile | User | null | undefined
 ): boolean {
-  return isStudentVerified(user);
+  return canAccessStudentFeatures(user);
 }
 
 export function canApplyForInternship(
   user: StudentProfile | User | null | undefined
 ): boolean {
-  return isStudentVerified(user);
+  return canAccessStudentFeatures(user);
 }
 
 export function canApplyForJob(
   user: StudentProfile | User | null | undefined
 ): boolean {
-  return isStudentVerified(user);
+  return canAccessStudentFeatures(user);
 }
 
 export function canAccessRecruitment(
   user: StudentProfile | User | null | undefined
 ): boolean {
-  return isStudentVerified(user);
+  return canAccessStudentFeatures(user);
+}
+
+// Temporary local preview. This never changes verification status or production access.
+export function isStudentDevelopmentPreview(
+  user: StudentProfile | User | null | undefined
+): boolean {
+  return process.env.NODE_ENV === "development" &&
+    process.env.NEXT_PUBLIC_ENFORCE_STUDENT_VERIFICATION !== "true" &&
+    user?.role?.toLowerCase() === "student" && !isDemoAccount(user.id);
 }
 
 export function canAccessStudentFeatures(
   user: StudentProfile | User | null | undefined
 ): boolean {
-  return isStudentVerified(user);
+  return isStudentDevelopmentPreview(user) || isStudentVerified(user);
 }
 
 export function canAccessDocuments(

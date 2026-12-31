@@ -1,8 +1,9 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getActiveResumeRecord } from "@/lib/server-store";
 import { enqueueResumeAnalysis } from "@/lib/resume-analysis-worker";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => ({}));
     const userId = body.userId || "std_default_01";
@@ -39,3 +40,5 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export const POST = withWorkspace(handlePOST);

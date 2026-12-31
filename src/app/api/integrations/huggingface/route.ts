@@ -1,3 +1,5 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { requireVerifiedStudent } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import {
   deleteHuggingFaceConnection,
@@ -10,7 +12,9 @@ import { getAuthenticatedUser, unauthorizedResponse } from "@/lib/auth-server";
 
 export const dynamic = "force-dynamic";
 
-export async function DELETE(request: NextRequest) {
+async function handleDELETE(request: NextRequest) {
+  const access = await requireVerifiedStudent(request);
+  if (!access.authorized) return access.errorResponse;
   try {
     const { searchParams } = new URL(request.url);
     const rawUserId = searchParams.get("userId");
@@ -56,3 +60,5 @@ export async function DELETE(request: NextRequest) {
     );
   }
 }
+
+export const DELETE = withWorkspace(handleDELETE);

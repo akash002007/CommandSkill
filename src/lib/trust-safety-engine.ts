@@ -1,3 +1,4 @@
+import { isDemoWorkspace, scopedStore } from "./workspace-scope";
 import fs from "fs";
 import path from "path";
 import { scheduleDiskPersist } from "@/lib/disk-persist";
@@ -315,10 +316,10 @@ function initializeTrustSafetyStore(): TrustSafetyStoreState {
   return state;
 }
 
-function loadFromDisk(state: TrustSafetyStoreState): void {
+function loadFromDisk(state: TrustSafetyStoreState, file = TS_DB_FILE_PATH): void {
   try {
-    if (!fs.existsSync(TS_DB_FILE_PATH)) return;
-    const raw = fs.readFileSync(TS_DB_FILE_PATH, "utf-8");
+    if (!fs.existsSync(file)) return;
+    const raw = fs.readFileSync(file, "utf-8");
     if (!raw.trim()) return;
     const data = JSON.parse(raw);
     if (data.reports && Array.isArray(data.reports)) {
@@ -335,7 +336,9 @@ function loadFromDisk(state: TrustSafetyStoreState): void {
 }
 
 function persistToDisk(): void {
-  scheduleDiskPersist("trust-safety", TS_DB_FILE_PATH, () => ({
+  const demo = isDemoWorkspace();
+  const tsStore = demo ? demoReports : liveReports;
+  scheduleDiskPersist(demo ? "trust-safety" : "live-trust", demo ? TS_DB_FILE_PATH : liveReportFile, () => ({
     reports: Array.from(tsStore.reports.entries()),
     caseCounter: tsStore.caseCounter,
   }));
@@ -346,9 +349,17 @@ declare global {
   var __COMMANDSKILL_TRUST_SAFETY_STORE__: TrustSafetyStoreState | undefined;
 }
 
-const tsStore: TrustSafetyStoreState =
+const liveReportFile = path.join(process.cwd(), ".data", "live-trust.json");
+declare global { var liveReportData: TrustSafetyStoreState | undefined; }
+const liveReports = globalThis.liveReportData ?? { reports: new Map(), caseCounter: 0 };
+if (!globalThis.liveReportData) {
+  loadFromDisk(liveReports, liveReportFile);
+  globalThis.liveReportData = liveReports;
+}
+const demoReports: TrustSafetyStoreState =
   globalThis.__COMMANDSKILL_TRUST_SAFETY_STORE__ ||
   (globalThis.__COMMANDSKILL_TRUST_SAFETY_STORE__ = initializeTrustSafetyStore());
+const tsStore = scopedStore<TrustSafetyStoreState>(liveReports, demoReports);
 
 // ============================================================================
 // Core Trust & Safety Engine

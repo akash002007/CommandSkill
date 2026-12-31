@@ -1,5 +1,6 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { studentFeatureDenial } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
-import { defaultStudentUser } from "@/data/mock-users";
 import { getAuthenticatedUser } from "@/lib/auth-server";
 import { ServerStore } from "@/lib/server-store";
 import { SkillIntelligenceEngine } from "@/lib/skill-intelligence";
@@ -8,18 +9,17 @@ import { SkillCategory } from "@/types";
 export const dynamic = "force-dynamic";
 
 function resolveStudent(userId: string) {
-  return (
-    ServerStore.getStudent(userId) ||
-    (userId === defaultStudentUser.id || userId === "student_01" ? defaultStudentUser : null)
-  );
+  return ServerStore.getStudent(userId);
 }
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
+  const denial = await studentFeatureDenial(request);
+  if (denial) return denial;
   try {
     const searchParams = request.nextUrl.searchParams;
     const authUser = await getAuthenticatedUser(request);
-    const targetUserId =
-      searchParams.get("userId") || searchParams.get("studentId") || authUser?.userId || "student_01";
+    if (!authUser) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
+    const targetUserId = authUser.userId;
 
     const student = resolveStudent(targetUserId);
     if (!student) {
@@ -43,17 +43,17 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
+  const denial = await studentFeatureDenial(request);
+  if (denial) return denial;
   try {
     const authUser = await getAuthenticatedUser(request);
     const body = await request.json().catch(() => ({}));
-    const targetUserId = body.studentId || body.userId || authUser?.userId || "student_01";
+    if (!authUser) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
+    const targetUserId = authUser.userId;
 
-    let student = resolveStudent(targetUserId);
-    if (!student) {
-      student = { ...defaultStudentUser, id: targetUserId };
-      ServerStore.saveStudentProfile(student);
-    }
+    const student = resolveStudent(targetUserId);
+    if (!student) return NextResponse.json({ error: "Student profile not found." }, { status: 404 });
 
     const action = body.action || "add";
 
@@ -103,18 +103,16 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function DELETE(request: NextRequest) {
+async function handleDELETE(request: NextRequest) {
+  const denial = await studentFeatureDenial(request);
+  if (denial) return denial;
   try {
     const authUser = await getAuthenticatedUser(request);
     const searchParams = request.nextUrl.searchParams;
     const body = await request.json().catch(() => ({}));
 
-    const targetUserId =
-      searchParams.get("userId") ||
-      searchParams.get("studentId") ||
-      body.studentId ||
-      authUser?.userId ||
-      "student_01";
+    if (!authUser) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
+    const targetUserId = authUser.userId;
 
     const skillName = (
       searchParams.get("name") ||
@@ -132,7 +130,8 @@ export async function DELETE(request: NextRequest) {
     }
 
     const removed = SkillIntelligenceEngine.removeStudentSkill(targetUserId, skillName);
-    const student = resolveStudent(targetUserId) || defaultStudentUser;
+    const student = resolveStudent(targetUserId);
+    if (!student) return NextResponse.json({ error: "Student profile not found." }, { status: 404 });
     const payload = SkillIntelligenceEngine.aggregateStudentSkills(student, {
       customUserId: targetUserId,
     });
@@ -153,3 +152,7 @@ export async function DELETE(request: NextRequest) {
     );
   }
 }
+
+export const GET = withWorkspace(handleGET);
+export const POST = withWorkspace(handlePOST);
+export const DELETE = withWorkspace(handleDELETE);

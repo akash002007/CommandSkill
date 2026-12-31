@@ -1,8 +1,9 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 import { requireRole } from "@/lib/authorization";
 
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const { errorResponse } = await requireRole(req, [
     "PLATFORM_ADMIN",
     "SUPER_ADMIN",
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest) {
   });
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const { user: actor, errorResponse } = await requireRole(req, [
     "PLATFORM_ADMIN",
     "SUPER_ADMIN",
@@ -62,3 +63,6 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ success: true, company: res.company }, { status: 201 });
 }
+
+export const GET = withWorkspace(handleGET);
+export const POST = withWorkspace(handlePOST);

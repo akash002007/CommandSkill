@@ -1,3 +1,4 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRecruiter } from "@/lib/supabase/server";
 import {
@@ -5,7 +6,7 @@ import {
   saveAssessmentConfig,
 } from "@/lib/assessment-engine";
 
-export async function GET(
+async function handleGET(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
@@ -29,7 +30,7 @@ export async function GET(
   }
 }
 
-export async function PUT(
+async function handlePUT(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
@@ -53,3 +54,6 @@ export async function PUT(
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
+
+export const GET = withWorkspace(handleGET);
+export const PUT = withWorkspace(handlePUT);

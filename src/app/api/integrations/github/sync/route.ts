@@ -1,9 +1,10 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getGitHubConnection } from "@/lib/server-store";
 import { enqueueGitHubSync, isGitHubSyncRunning } from "@/lib/github-sync-worker";
 import { requireVerifiedStudent } from "@/lib/student-access-server";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => ({}));
     const searchParams = request.nextUrl.searchParams;
@@ -46,3 +47,5 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export const POST = withWorkspace(handlePOST);

@@ -1,3 +1,4 @@
+import { isDemoWorkspace } from "./workspace-scope";
 import fs from "fs";
 import path from "path";
 import { scheduleDiskPersist } from "@/lib/disk-persist";
@@ -24,6 +25,7 @@ interface MessagingStoreState {
 
 declare global {
   // eslint-disable-next-line no-var
+  var liveMessages: MessagingStoreState | undefined;
   var __COMMANDSKILL_MESSAGING_STORE__: MessagingStoreState | undefined;
 }
 
@@ -149,17 +151,18 @@ function seedDefaultConversations(): Map<string, UnifiedConversationItem> {
 }
 
 function getStore(): MessagingStoreState {
-  if (global.__COMMANDSKILL_MESSAGING_STORE__) {
-    return global.__COMMANDSKILL_MESSAGING_STORE__;
-  }
+  const demo = isDemoWorkspace();
+  const cached = demo ? global.__COMMANDSKILL_MESSAGING_STORE__ : global.liveMessages;
+  if (cached) return cached;
+  const file = demo ? MESSAGES_DB_FILE : liveMessagesFile;
 
   const state: MessagingStoreState = {
     conversations: new Map<string, UnifiedConversationItem>(),
   };
 
   try {
-    if (fs.existsSync(MESSAGES_DB_FILE)) {
-      const raw = fs.readFileSync(MESSAGES_DB_FILE, "utf-8");
+    if (fs.existsSync(file)) {
+      const raw = fs.readFileSync(file, "utf-8");
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed.conversations)) {
         parsed.conversations.forEach((c: UnifiedConversationItem) => {
@@ -171,17 +174,20 @@ function getStore(): MessagingStoreState {
     console.error("[MessagingStore] Failed to load disk state, using fallback memory seed:", err);
   }
 
-  if (state.conversations.size === 0) {
+  if (demo && state.conversations.size === 0) {
     state.conversations = seedDefaultConversations();
     saveStoreToDisk(state);
   }
 
-  global.__COMMANDSKILL_MESSAGING_STORE__ = state;
+  if (demo) global.__COMMANDSKILL_MESSAGING_STORE__ = state;
+  else global.liveMessages = state;
   return state;
 }
 
+const liveMessagesFile = path.join(process.cwd(), ".data", "live-messages.json");
+
 function saveStoreToDisk(state: MessagingStoreState) {
-  scheduleDiskPersist("messaging", MESSAGES_DB_FILE, () => ({
+  scheduleDiskPersist(isDemoWorkspace() ? "messaging" : "live-messaging", isDemoWorkspace() ? MESSAGES_DB_FILE : liveMessagesFile, () => ({
     conversations: Array.from(state.conversations.values()),
     lastUpdated: new Date().toISOString(),
   }));

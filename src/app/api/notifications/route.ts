@@ -1,7 +1,8 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const role = searchParams.get("role") || "student";
   const userId = searchParams.get("userId") || "student_01";
@@ -16,7 +17,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ success: true, notifications });
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const body = await req.json();
   const { notificationId, role, userId } = body;
 
@@ -28,3 +29,6 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ success: true });
 }
+
+export const GET = withWorkspace(handleGET);
+export const POST = withWorkspace(handlePOST);

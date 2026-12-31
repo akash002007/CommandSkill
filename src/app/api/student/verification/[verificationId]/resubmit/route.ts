@@ -1,7 +1,8 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ verificationId: string }> }
 ) {
@@ -25,3 +26,5 @@ export async function POST(
     student: updatedProfile,
   });
 }
+
+export const POST = withWorkspace(handlePOST);

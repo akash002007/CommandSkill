@@ -110,7 +110,8 @@ function extractCookieTokenFromRequest(request: NextRequest | Request, cookieSto
  */
 export async function getAuthenticatedUser(
   request: NextRequest | Request,
-  allowedRoles?: string[]
+  allowedRoles?: string[],
+  allowMock = false
 ): Promise<{ user: AuthenticatedUser | null; error: string | null; status: number }> {
   try {
     // 1. Extract Bearer token and cookie token if provided in request headers
@@ -204,7 +205,7 @@ export async function getAuthenticatedUser(
 
     // Never silently fall back to a mock/dev user if an explicit Bearer token or cookie
     // was supplied and failed verification (expired, malformed, or tampered token).
-    if (!authenticatedUser && hasExplicitToken) {
+    if (!authenticatedUser && (hasExplicitToken || !allowMock)) {
       return {
         user: null,
         error: "Unauthorized: Invalid or expired session token",
@@ -338,7 +339,7 @@ export async function getAuthenticatedUser(
 export async function getAuthenticatedStudent(
   request: NextRequest | Request
 ): Promise<{ student: AuthenticatedStudent | null; error: string | null; status: number }> {
-  const { user, error, status } = await getAuthenticatedUser(request, ["STUDENT"]);
+  const { user, error, status } = await getAuthenticatedUser(request, ["STUDENT"], false);
   return {
     student: user as AuthenticatedStudent | null,
     error,

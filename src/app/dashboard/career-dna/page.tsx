@@ -40,7 +40,7 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { getClientAuthHeaders } from "@/lib/auth-client";
-import { isStudentVerified } from "@/lib/student-access-policy";
+import { canAccessStudentFeatures } from "@/lib/student-access-policy";
 import {
   CareerDNA,
   CertificateDNA,
@@ -77,7 +77,7 @@ const DIMENSION_ICONS: Record<
 
 export default function CareerDNAPage() {
   const router = useRouter();
-  const { user, updateStudentProfile } = useAuth();
+  const { user, isDemo, updateStudentProfile } = useAuth();
   const { success, error: toastError } = useToast();
 
   const [careerDNA, setCareerDNA] = useState<Partial<CareerDNA> | null>(null);
@@ -191,9 +191,11 @@ export default function CareerDNAPage() {
     }
   };
 
-  const handleUpdateGoals = (updates: Partial<StudentProfile>) => {
-    updateStudentProfile(updates);
-    success("Career goals updated!");
+  const handleUpdateGoals = async (updates: Partial<StudentProfile>) => {
+    const saved = await updateStudentProfile(updates);
+    if (saved) success("Career goals updated!");
+    else toastError("Could not save your career goals. Please try again.");
+    return saved;
   };
 
   const handleNextStepClick = (step: CareerDNANextStep) => {
@@ -212,11 +214,11 @@ export default function CareerDNAPage() {
     setSelectedDimensionId(step.dimensionId);
   };
 
-  const isVerified = isStudentVerified(user);
-  const isLocked = !isVerified;
+  const hasFeatureAccess = canAccessStudentFeatures(user);
+  const isLocked = !hasFeatureAccess;
 
   const overallScore =
-    typeof careerDNA?.overallScore === "number" ? Math.round(careerDNA.overallScore) : null;
+    typeof careerDNA?.overallScore === "number" && (isDemo || careerDNA.analysisConfidence) ? Math.round(careerDNA.overallScore) : null;
   const scoreRating = getCareerDNAScoreRating(overallScore);
 
   const dimensionInput = useMemo(
@@ -388,7 +390,7 @@ export default function CareerDNAPage() {
                       Your Career DNA
                     </h2>
                     <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                      A unified view of your career profile, built from verified evidence and real outcomes.
+                      A summary of your profile, submitted work and verified records.
                     </p>
                   </div>
 
@@ -401,18 +403,20 @@ export default function CareerDNAPage() {
                   <div className="lg:col-span-3 space-y-2.5 min-w-0 relative">
                     <div className="flex items-center gap-1.5 text-xs sm:text-sm text-muted-foreground font-medium">
                       <span>Career DNA Score</span>
-                      <button
-                        type="button"
-                        onClick={() => setShowScoreInfo((prev) => !prev)}
-                        aria-label="How Career DNA Score is calculated"
-                        aria-expanded={showScoreInfo}
-                        className="text-muted-foreground hover:text-foreground transition-colors rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500/40"
-                      >
-                        <Info className="w-3.5 h-3.5" />
-                      </button>
+                      {isDemo && (
+                        <button
+                          type="button"
+                          onClick={() => setShowScoreInfo((prev) => !prev)}
+                          aria-label="How Career DNA Score is calculated"
+                          aria-expanded={showScoreInfo}
+                          className="text-muted-foreground hover:text-foreground transition-colors rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                        >
+                          <Info className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
 
-                    {showScoreInfo && (
+                    {isDemo && showScoreInfo && (
                       <div className="p-3 rounded-xl bg-muted/95 border border-border text-[11px] text-muted-foreground leading-relaxed shadow-lg">
                         Calculated deterministically from verified code repositories, active resume evidence, skills confidence, internship credentials, and verified academic records.
                       </div>

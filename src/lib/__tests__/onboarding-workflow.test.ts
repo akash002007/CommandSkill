@@ -1,3 +1,9 @@
+import { POST as applyInternship } from "../../app/api/internships/[id]/apply/route";
+import { POST as approveReview } from "../../app/api/admin/verification/[verificationId]/approve/route";
+import { requireVerifiedStudent } from "../student-access-server";
+import { GET as getCareer } from "../../app/api/student/career-dna/route";
+import { GET as getSummary } from "../../app/api/career-dna/summary/route";
+import { GET as getGitHub } from "../../app/api/integrations/github/status/route";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NextRequest } from "next/server";
@@ -40,14 +46,12 @@ function makeStudent(overrides: Partial<StudentProfile> = {}): StudentProfile {
 }
 
 describe("Centralized Student Onboarding Verification Eligibility", () => {
-  it("blocks Step 3 & 4 for all non-approved verification statuses", () => {
+  it("blocks setup before review submission and when more evidence is needed", () => {
     const blockedStatuses: VerificationStatus[] = [
       "not_submitted",
       "verification_failed",
       "rejected",
       "pending",
-      "under_review",
-      "manual_review_requested",
       "needs_information",
     ];
 
@@ -84,6 +88,23 @@ describe("Centralized Student Onboarding Verification Eligibility", () => {
       assert.notEqual(states.step2, "COMPLETED");
       assert.equal(states.step3, "BLOCKED");
       assert.equal(states.step4, "BLOCKED");
+    }
+  });
+
+  it("keeps active reviews limited through profile completion and reopens verification on rejection", () => {
+    for (const status of ["manual_review_requested", "under_review"] as const) {
+      const student = makeStudent({ verificationStatus: status, onboardingCompleted: false });
+      assert.equal(getOnboardingStepStates(student).step2, "PENDING_REVIEW");
+      assert.equal(getOnboardingStepStates(student).step3, "IN_PROGRESS");
+      assert.equal(resolveAllowedOnboardingView(student, "verification", "verify_personal_email"), "profile");
+      assert.equal(resolveAllowedOnboardingView({ ...student, id: "student_01" }, "verification"), "verify_options");
+      assert.equal(resolveAllowedOnboardingView(student, "overview"), "profile");
+      assert.equal(isStudentVerificationApproved(student), false);
+      student.onboardingCompleted = true;
+      assert.equal(resolveAllowedOnboardingView(student, "verification"), "profile");
+      assert.equal(resolveAllowedOnboardingView(student, "overview"), "overview");
+      student.verificationStatus = "rejected";
+      assert.equal(getDashboardOnboardingRedirect(student), "/onboarding?step=verification");
     }
   });
 
@@ -171,7 +192,6 @@ describe("Backend Onboarding Enforcement & API Protection", () => {
       "verification_failed",
       "rejected",
       "pending",
-      "manual_review_requested",
     ] as VerificationStatus[]) {
       const res = validateProfileCompletionTransition(
         { verificationStatus: status },
@@ -230,7 +250,7 @@ describe("Backend Onboarding Enforcement & API Protection", () => {
     assert.equal(persisted?.onboardingCompleted, false);
   });
 
-  it("keeps student blocked at Step 2 after failed verification and after manual review request", async () => {
+  it("allows setup after manual review submission while keeping core features locked", async () => {
     const reg = ServerStore.registerUser({
       role: "student",
       name: "Manual Review Candidate",
@@ -241,10 +261,16 @@ describe("Backend Onboarding Enforcement & API Protection", () => {
     assert.ok("user" in reg);
     const student = reg.user as StudentProfile;
 
+    const token = await signAccessToken({
+      userId: student.id,
+      email: student.email,
+      role: "STUDENT",
+      name: student.name,
+    });
     // 1. Trigger failed automated verification
     const failReq = new NextRequest("http://localhost:3000/api/student/verification", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({
         studentId: student.id,
         verificationType: "payment_receipt",
@@ -264,10 +290,11 @@ describe("Backend Onboarding Enforcement & API Protection", () => {
     // 2. Request manual review
     const manualReq = new NextRequest("http://localhost:3000/api/student/verification/manual-review", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({
         studentId: student.id,
         documentName: "blurry_upload.pdf",
+        documentId: failJson.document.id,
         reason: "Automated OCR failed",
       }),
     });
@@ -277,15 +304,10 @@ describe("Backend Onboarding Enforcement & API Protection", () => {
     persisted = ServerStore.getStudentProfileById(student.id);
     assert.equal(persisted?.verificationStatus, "manual_review_requested");
     assert.equal(isStudentVerificationApproved(persisted), false);
-    assert.equal(resolveAllowedOnboardingView(persisted, "profile"), "verify_options");
+    assert.equal(resolveAllowedOnboardingView(persisted, "profile"), "profile");
+    assert.equal(resolveAllowedOnboardingView(persisted, "verification"), "profile");
+    assert.equal(getDashboardOnboardingRedirect(persisted), "/onboarding?step=profile");
 
-    // 3. Verify direct PATCH /api/student/profile is still rejected with 403 while in manual_review_requested
-    const token = await signAccessToken({
-      userId: student.id,
-      email: student.email,
-      role: "STUDENT",
-      name: student.name,
-    });
     const patchReq = new NextRequest("http://localhost:3000/api/student/profile", {
       method: "PATCH",
       headers: {
@@ -298,7 +320,33 @@ describe("Backend Onboarding Enforcement & API Protection", () => {
       }),
     });
     const patchRes = await patchStudentProfile(patchReq);
-    assert.equal(patchRes.status, 403);
+    assert.equal(patchRes.status, 200);
+    persisted = ServerStore.getStudentProfileById(student.id);
+    assert.equal(getDashboardOnboardingRedirect(persisted), null);
+    assert.equal(resolveAllowedOnboardingView(persisted, "overview"), "overview");
+    assert.equal(persisted?.verificationStatus, "manual_review_requested");
+    assert.equal(persisted?.accountAccessStatus, "RESTRICTED");
+    const request = new NextRequest("http://localhost:3000/api/student/career-dna", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const check = await requireVerifiedStudent(request);
+    assert.equal(check.authorized, false);
+    if (!check.authorized) assert.equal(check.errorResponse.status, 403);
+    assert.equal((await getCareer(request)).status, 403);
+    assert.equal((await getGitHub(request)).status, 403);
+    assert.equal((await getSummary(request)).status, 403);
+    const application = await applyInternship(request, { params: Promise.resolve({ id: "example" }) });
+    assert.equal(application.status, 403);
+    const params = Promise.resolve({ verificationId: persisted!.verificationRequest!.verificationId! });
+    assert.equal((await approveReview(request, { params })).status, 403);
+    const reviewerToken = await signAccessToken({
+      userId: "reviewer", email: "reviewer@example.com", role: "PLATFORM_ADMIN", name: "Reviewer",
+    });
+    const approval = await approveReview(new NextRequest("http://localhost:3000/api/admin/verification", {
+      method: "POST", headers: { Authorization: `Bearer ${reviewerToken}` },
+    }), { params });
+    assert.equal(approval.status, 200);
+    assert.equal((await requireVerifiedStudent(request)).authorized, true);
   });
 
   it("allows profile completion after backend approves verification", async () => {

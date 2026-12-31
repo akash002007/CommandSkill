@@ -1,10 +1,11 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/authorization";
 import { getApplicationById, updateApplicationStatus } from "@/lib/recruitment-store";
 import { ServerStore } from "@/lib/server-store";
 import { RecruitmentApplicationStatus } from "@/types";
 
-export async function GET(
+async function handleGET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -27,7 +28,7 @@ export async function GET(
   return NextResponse.json({ success: true, application: app });
 }
 
-export async function PATCH(
+async function handlePATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -93,3 +94,6 @@ export async function PATCH(
     message: `Application status updated to ${status}`,
   });
 }
+
+export const GET = withWorkspace(handleGET);
+export const PATCH = withWorkspace(handlePATCH);

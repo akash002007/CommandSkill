@@ -1,5 +1,7 @@
 "use client";
 
+import { uploadStudentResume } from "@/lib/upload-student-resume";
+
 import React, { useState, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -41,10 +43,10 @@ import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { StudentProfile, VerificationType, VerificationStatus } from "@/types";
+import { isStudentDevelopmentPreview } from "@/lib/student-access-policy";
 import { isUniversityEmail } from "@/lib/utils";
 import { StudentVerificationFailureModal } from "@/components/documents/StudentVerificationFailureModal";
 import { ManualReviewConfirmationModal } from "@/components/documents/ManualReviewConfirmationModal";
-import { ManualReviewSuccessModal } from "@/components/documents/ManualReviewSuccessModal";
 import {
   ACADEMIC_HIERARCHY,
   getProgramsForStream,
@@ -53,6 +55,7 @@ import {
 import {
   getOnboardingStepStates,
   isProfileStepCompleted,
+  canContinueStudentSetup,
   isStudentVerificationApproved,
   OnboardingView,
   RequestedOnboardingStep,
@@ -93,12 +96,12 @@ function OnboardingContent() {
   const {
     user,
     role,
+    isDemo,
     isAuthenticated,
     isLoaded,
     updateStudentProfile,
     submitStudentVerification,
     requestManualReview,
-    reviewVerification,
     resetVerificationForResubmission,
     refreshUserSession,
   } = useAuth();
@@ -107,11 +110,11 @@ function OnboardingContent() {
   const normalizedRole = (user?.role || role || "").toUpperCase();
   const isStudentRole = normalizedRole === "STUDENT";
   const student = user && isStudentRole ? (user as StudentProfile) : null;
-  const isUniEmail = student ? (student.hasUniversityEmail ?? isUniversityEmail(student.email)) : false;
+  const isUniEmail = student && isStudentVerificationApproved(student) ? (student.hasUniversityEmail ?? isUniversityEmail(student.email)) : false;
 
   // Multi-step conceptual flow:
   // Step 1: Account (Done)
-  // Step 2: Verification (Mandatory before Step 3)
+  // Step 2: Verification or submission for review
   // Step 3: Complete Profile (Academic details, skills, resume, links)
   // Step 4: Overview & Workspace Ready
   //
@@ -123,7 +126,6 @@ function OnboardingContent() {
   const [processingStep, setProcessingStep] = useState<number>(1);
   const [isFailureModalOpen, setIsFailureModalOpen] = useState(false);
   const [isConfirmManualModalOpen, setIsConfirmManualModalOpen] = useState(false);
-  const [isSuccessManualModalOpen, setIsSuccessManualModalOpen] = useState(false);
   const [lastUploadedDoc, setLastUploadedDoc] = useState<{ id?: string; name: string; size?: string } | null>(null);
   const [failureReason, setFailureReason] = useState<string>("");
 
@@ -135,7 +137,7 @@ function OnboardingContent() {
   const [specialization, setSpecialization] = useState("Computer Science & Engineering");
   const [yearOfStudy, setYearOfStudy] = useState("1st Year");
   const [graduationYear, setGraduationYear] = useState<number>(new Date().getFullYear() + 4);
-  const [skills, setSkills] = useState<string[]>(["TypeScript", "React"]);
+  const [skills, setSkills] = useState<string[]>(isDemo ? ["TypeScript", "React"] : []);
   const [newSkillInput, setNewSkillInput] = useState("");
   const [phone, setPhone] = useState("");
   const [avatar, setAvatar] = useState(PRESET_AVATARS[0]);
@@ -169,8 +171,6 @@ function OnboardingContent() {
   const [personalEmailError, setPersonalEmailError] = useState("");
 
   // Admin Review Simulator State
-  const [rejectionReasonInput, setRejectionReasonInput] = useState("");
-  const [showAdminReviewTools, setShowAdminReviewTools] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const resumeInputRef = useRef<HTMLInputElement>(null);
@@ -283,7 +283,8 @@ function OnboardingContent() {
   };
 
   // Resume File Upload
-  const handleResumeFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const [uploadingResume, setUploadingResume] = useState(false);
+  const handleResumeFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -302,28 +303,16 @@ function OnboardingContent() {
       return;
     }
 
-    const sizeStr = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
-    setResumeData({
-      fileName: file.name,
-      fileSize: sizeStr,
-      uploadedAt: "Uploaded just now",
-      url: URL.createObjectURL(file),
-    });
-
-    // Trigger non-blocking server upload & Resume DNA background analysis
-    if (student?.id) {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("userId", student.id);
-      fetch("/api/resume/upload", {
-        method: "POST",
-        body: formData,
-      }).catch((err) => {
-        console.warn("Background resume analysis trigger notice:", err);
-      });
+    e.target.value = "";
+    setUploadingResume(true);
+    try {
+      setResumeData(await uploadStudentResume(file));
+      success("Resume uploaded to My Documents.");
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Resume upload failed.");
+    } finally {
+      setUploadingResume(false);
     }
-
-    success(`Resume "${file.name}" attached successfully. Resume DNA analysis is processing in the background.`);
   };
 
   // Verification Document Selection & Validation
@@ -484,24 +473,20 @@ function OnboardingContent() {
       });
 
       setIsConfirmManualModalOpen(false);
-      setIsSuccessManualModalOpen(true);
+      setCurrentView("profile");
+      router.replace("/onboarding?step=profile");
+      success("Review requested. You can complete your profile now.");
     } catch (err) {
-      toastError("Failed to submit manual review request.");
+      toastError(err instanceof Error ? err.message : "Failed to submit manual review request.");
     }
   };
 
-  // Close Manual Review Success Modal and keep student on Step 2 until approved
-  const handleManualReviewSuccessClose = () => {
-    setIsSuccessManualModalOpen(false);
-    setCurrentView("verify_options");
-  };
-
   // Step 3 Action: Save Profile & Complete Onboarding
-  const handleSaveProfileStep = (e: React.FormEvent) => {
+  const handleSaveProfileStep = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!isStudentVerificationApproved(student)) {
-      toastError("Student verification must be approved before completing your profile.");
+    if (!canContinueStudentSetup(student)) {
+      toastError("Complete verification or submit a manual review request first.");
       setCurrentView("verify_options");
       return;
     }
@@ -523,7 +508,7 @@ function OnboardingContent() {
       headline.trim() ||
       `${degree || "Student"} in ${specialization || "Computer Science"} @ ${university}`;
 
-    updateStudentProfile({
+    const saved = await updateStudentProfile({
       name: name.trim(),
       university: university.trim(),
       academicStream,
@@ -547,7 +532,12 @@ function OnboardingContent() {
       onboardingCompleted: true,
     });
 
-    success("Profile details saved successfully! Your onboarding is complete.");
+    if (!saved) {
+      toastError("Profile could not be saved. Please try again.");
+      return;
+    }
+    router.replace("/onboarding?step=overview");
+    success("Profile saved.");
     setCurrentView("overview");
   };
 
@@ -595,6 +585,7 @@ function OnboardingContent() {
   const stepStates = getOnboardingStepStates(student);
   const step1Complete = stepStates.step1 === "COMPLETED";
   const step2Complete = stepStates.step2 === "COMPLETED";
+  const reviewInProgress = !isDemo && canContinueStudentSetup(student) && !isStudentVerificationApproved(student);
   const step3Complete = stepStates.step3 === "COMPLETED";
   const step4Complete = stepStates.step4 === "COMPLETED";
 
@@ -665,7 +656,7 @@ function OnboardingContent() {
               </p>
             </div>
             <Badge variant="lavender" size="sm" className="font-bold">
-              {activeStepNum === 2 && (isUniEmail ? "50% Done" : "25% Done")}
+              {activeStepNum === 2 && (step2Complete ? "50% Done" : "25% Done")}
               {activeStepNum === 3 && "75% Done"}
               {activeStepNum === 4 && "100% Done"}
             </Badge>
@@ -677,7 +668,7 @@ function OnboardingContent() {
               { num: 1, label: "Account", completed: step1Complete, active: false },
               {
                 num: 2,
-                label: isUniEmail ? "Email Verified" : "Verification",
+                label: step2Complete ? "Verified" : reviewInProgress ? "Under review" : "Verification",
                 completed: step2Complete && activeStepNum > 2,
                 active: activeStepNum === 2,
               },
@@ -839,7 +830,9 @@ function OnboardingContent() {
                             : "Verification Pending Review"}
                         </div>
                         <p className="text-muted-foreground leading-relaxed">
-                          Your verification request is under review. Profile completion (Step 3) will unlock automatically once an authorized reviewer approves your verification.
+                          {isDemo
+                            ? "Your verification request is under review. Profile completion (Step 3) will unlock automatically once an authorized reviewer approves your verification."
+                            : "We’re checking your verification request. Refresh the status to see the latest update."}
                         </p>
                       </div>
                     </div>
@@ -1179,16 +1172,16 @@ function OnboardingContent() {
         {/* ========================================================================= */}
         {/* STEP 3: Complete Profile (Happens AFTER verification) */}
         {/* ========================================================================= */}
-        {enforcedView === "profile" && isStudentVerificationApproved(student) && (
+        {enforcedView === "profile" && canContinueStudentSetup(student) && (
           <form onSubmit={handleSaveProfileStep} className="space-y-6">
             <div className="p-6 sm:p-8 rounded-2xl bg-card border border-border shadow-xs space-y-6">
               {/* Context Banner */}
-              {isUniEmail || currentVerificationStatus === "approved" ? (
+              {isStudentVerificationApproved(student) ? (
                 <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-start gap-3">
                   <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                   <div className="text-xs space-y-1">
                     <p className="font-semibold text-emerald-800 dark:text-emerald-300">
-                      ✓ Student Status Automatically Verified
+                      ✓ Student Status Verified
                     </p>
                     <p className="text-muted-foreground">
                       Your identity and enrollment have been verified. Complete your academic details, skills, and resume below.
@@ -1200,11 +1193,12 @@ function OnboardingContent() {
                   <Clock className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                   <div className="text-xs space-y-1">
                     <p className="font-semibold text-amber-800 dark:text-amber-300">
-                      Manual Review Requested
+                      {reviewInProgress ? "Manual review requested · Continue with your profile" : "Manual Review Requested"}
                     </p>
                     <p className="text-muted-foreground">
-                      Your document has been submitted for review by a CommandSkill verification officer. Please complete your
-                      profile details below to finalize your account.
+                      {reviewInProgress
+                        ? "Your request is saved. Complete your profile and continue to the overview while we review your document."
+                        : "Finish your profile while we review your document. Career DNA, applications and connected accounts stay locked until approval."}
                     </p>
                   </div>
                 </div>
@@ -1500,6 +1494,7 @@ function OnboardingContent() {
                       type="button"
                       variant="outline"
                       size="sm"
+                      isLoading={uploadingResume}
                       onClick={() => resumeInputRef.current?.click()}
                     >
                       <UploadCloud className="w-3.5 h-3.5 mr-1.5" />
@@ -1563,7 +1558,7 @@ function OnboardingContent() {
 
               {/* Submit Button */}
               <div className="pt-4 border-t border-border flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                {!isUniEmail && (
+                {!isUniEmail && !reviewInProgress && (
                   <Button
                     type="button"
                     variant="outline"
@@ -1575,7 +1570,7 @@ function OnboardingContent() {
                   </Button>
                 )}
                 <div className="sm:ml-auto w-full sm:w-auto">
-                  <Button
+                  <Button disabled={uploadingResume}
                     type="submit"
                     variant="gradient"
                     className="w-full sm:w-auto justify-center h-11 px-4 sm:px-6 text-xs sm:text-sm font-semibold shadow-md shadow-blue-600/20"
@@ -1593,7 +1588,6 @@ function OnboardingContent() {
         {/* STEP 4: Completion Overview & Administrative Verification Status */}
         {/* ========================================================================= */}
         {enforcedView === "overview" &&
-          isStudentVerificationApproved(student) &&
           isProfileStepCompleted(student) && (
           <div className="space-y-6">
             <div className="p-6 sm:p-8 rounded-2xl bg-card border border-border shadow-xs space-y-6">
@@ -1638,7 +1632,7 @@ function OnboardingContent() {
                         Document Under Manual Administrative Review
                       </h3>
                       <p className="text-xs sm:text-sm text-muted-foreground max-w-lg mx-auto">
-                        Your document has been submitted for manual review by a CommandSkill verification officer.
+                        You can use your profile and documents. Career DNA, applications and connected accounts stay locked until approval.
                         You will be notified as soon as the review is complete. You can now access your workspace.
                       </p>
                     </div>
@@ -1714,25 +1708,25 @@ function OnboardingContent() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div className="p-3 rounded-xl bg-card border border-border space-y-1">
                     <span className="text-muted-foreground text-[11px]">Student Name</span>
-                    <p className="font-semibold text-foreground">{student?.name || name || "Alex Rivera"}</p>
+                    <p className="font-semibold text-foreground">{student?.name || name || (isDemo ? "Alex Rivera" : "Not provided")}</p>
                   </div>
 
                   <div className="p-3 rounded-xl bg-card border border-border space-y-1">
                     <span className="text-muted-foreground text-[11px]">University / Institution</span>
-                    <p className="font-semibold text-foreground">{student?.university || university || "Stanford University"}</p>
+                    <p className="font-semibold text-foreground">{student?.university || university || (isDemo ? "Stanford University" : "Not provided")}</p>
                   </div>
 
                   <div className="p-3 rounded-xl bg-card border border-border space-y-1">
                     <span className="text-muted-foreground text-[11px]">Institutional Student ID</span>
                     <p className="font-semibold text-foreground font-mono">
-                      {student?.studentId || student?.institutionalId || student?.enrollmentNumber || "CSE2024012"}
+                      {student?.studentId || student?.institutionalId || student?.enrollmentNumber || (isDemo ? "CSE2024012" : "Not provided")}
                     </p>
                   </div>
 
                   <div className="p-3 rounded-xl bg-card border border-border space-y-1">
                     <span className="text-muted-foreground text-[11px]">Degree & Program</span>
                     <p className="font-semibold text-foreground">
-                      {student?.degree || degree || "B.Tech"} - {student?.specialization || specialization || "Computer Science"}
+                      {student?.degree || degree || (isDemo ? "B.Tech" : "Not provided")} - {student?.specialization || specialization || (isDemo ? "Computer Science" : "Not provided")}
                     </p>
                   </div>
 
@@ -1808,108 +1802,22 @@ function OnboardingContent() {
                     className="w-full sm:w-auto h-11 px-6 text-sm font-semibold shadow-md shadow-blue-600/20"
                     rightIcon={<ArrowRight className="w-4 h-4" />}
                   >
-                    Proceed to Student Workspace
+                    {isStudentVerificationApproved(student) || isStudentDevelopmentPreview(student)
+                      ? "Proceed to Student Workspace"
+                      : "Open Limited Workspace"}
                   </Button>
                 )}
 
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setCurrentView("profile")}
+                  onClick={() => router.replace("/onboarding?step=profile")}
                   className="w-full sm:w-auto"
                 >
                   Edit Profile Details
                 </Button>
               </div>
 
-              {/* Admin Manual Review Simulator (For Testing & Evaluation) */}
-              <div className="pt-6 border-t border-border">
-                <button
-                  type="button"
-                  onClick={() => setShowAdminReviewTools(!showAdminReviewTools)}
-                  className="text-xs font-semibold text-muted-foreground hover:text-foreground flex items-center gap-1.5"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
-                  <span>
-                    {showAdminReviewTools ? "Hide" : "Show"} Administrative Manual Review Simulator
-                    (For Testing)
-                  </span>
-                </button>
-
-                {showAdminReviewTools && (
-                  <div className="mt-3 p-4 rounded-xl bg-muted/50 border border-border space-y-3">
-                    <p className="text-xs font-semibold text-foreground">
-                      Admin Manual Verification Simulator:
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      Simulate how the CommandSkill administration team reviews and resolves this manual
-                      verification request.
-                    </p>
-
-                    <div className="space-y-2">
-                      <Input
-                        placeholder="Rejection reason (if rejecting)... e.g. Payment receipt is older than 6 months"
-                        value={rejectionReasonInput}
-                        onChange={(e) => setRejectionReasonInput(e.target.value)}
-                        className="text-xs h-9"
-                      />
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="gradient"
-                        onClick={() => {
-                          reviewVerification("approved");
-                          success("Simulated Admin Review: Document Approved!");
-                        }}
-                        className="text-xs"
-                      >
-                        Simulate Admin Approval
-                      </Button>
-
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          reviewVerification(
-                            "rejected",
-                            rejectionReasonInput.trim() ||
-                              "Uploaded document is blurred, expired, or invalid."
-                          );
-                          toastError("Simulated Admin Review: Document Rejected.");
-                        }}
-                        className="text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/20"
-                      >
-                        Simulate Admin Rejection
-                      </Button>
-
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          submitStudentVerification({
-                            verificationType:
-                              verifRequest?.verificationType || "payment_receipt",
-                            documentName:
-                              verifRequest?.documentName || "Verification_Document.pdf",
-                            documentSize: verifRequest?.documentSize || "1.2 MB",
-                            documentUrl: verifRequest?.documentUrl || "#",
-                            personalEmail: student?.personalEmail,
-                          });
-                          info("Reset status to Pending Manual Review.");
-                        }}
-                        className="text-xs text-muted-foreground"
-                      >
-                        Reset to Pending
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </div>
             </div>
           </div>
         )}
@@ -1938,12 +1846,6 @@ function OnboardingContent() {
         onConfirm={handleConfirmManualReview}
       />
 
-      {/* SECTION 15: Manual Review Success Modal */}
-      <ManualReviewSuccessModal
-        isOpen={isSuccessManualModalOpen}
-        onClose={handleManualReviewSuccessClose}
-        documentName={lastUploadedDoc?.name || uploadedFile?.name}
-      />
     </div>
   );
 }

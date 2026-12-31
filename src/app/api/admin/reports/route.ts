@@ -1,9 +1,10 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 import { requireRole } from "@/lib/authorization";
 import { ReportTargetType } from "@/types";
 
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const { errorResponse } = await requireRole(req, [
     "PLATFORM_ADMIN",
     "SUPER_ADMIN",
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest) {
   });
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const body = await req.json();
   const { reporterId, reporterName, reporterEmail, targetType, targetId, targetTitle, reason, details } = body;
 
@@ -48,3 +49,6 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ success: true, report: newReport }, { status: 201 });
 }
+
+export const GET = withWorkspace(handleGET);
+export const POST = withWorkspace(handlePOST);

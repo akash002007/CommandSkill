@@ -1,3 +1,4 @@
+import { isDemoWorkspace } from "./workspace-scope";
 import {
   CalendarEvent,
   CalendarEventType,
@@ -147,7 +148,7 @@ export class CalendarEngine {
     });
 
     // 3. Mentorship / Career Meetings (Authorized student meetings)
-    events.push({
+    if (isDemoWorkspace()) events.push({
       id: `meet_career_guidance_${studentId}`,
       type: "MEETING",
       title: "Career Guidance & Resume Review",
@@ -186,7 +187,7 @@ export class CalendarEngine {
     });
 
     // 2. Recruiter consultation / team alignment meetings
-    events.push({
+    if (isDemoWorkspace()) events.push({
       id: `meet_recruiter_sync_${recruiterId}`,
       type: "MEETING",
       title: "Campus Hiring Committee Sync",
@@ -231,7 +232,7 @@ export class CalendarEngine {
 
     // Filter by timeframe
     // Default today string in current context: 2026-09-17
-    const todayStr = "2026-09-17";
+    const todayStr = isDemoWorkspace() ? "2026-09-17" : new Date().toISOString().slice(0, 10);
 
     if (filters?.timeRange === "TODAY") {
       result = result.filter((e) => e.date === todayStr);
@@ -241,7 +242,7 @@ export class CalendarEngine {
         (e) => e.status !== "CANCELLED" && e.status !== "COMPLETED" && e.date >= todayStr
       );
     } else if (filters?.timeRange === "THIS_WEEK") {
-      const todayDate = new Date("2026-09-17T00:00:00.000Z");
+      const todayDate = new Date(todayStr + "T00:00:00.000Z");
       const nextWeekDate = new Date(todayDate.getTime() + 7 * 24 * 60 * 60 * 1000);
       result = result.filter((e) => {
         const d = new Date(`${e.date}T00:00:00.000Z`);

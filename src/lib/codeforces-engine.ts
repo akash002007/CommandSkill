@@ -1,3 +1,5 @@
+import { scoreCodeforces } from "./platform-scoring";
+import { isDemoWorkspace } from "./workspace-scope";
 import { CodeforcesConnection, CodeforcesDNA } from "@/types";
 
 export type CodeforcesApiErrorKind = "NOT_FOUND" | "TIMEOUT" | "UNAVAILABLE";
@@ -208,17 +210,9 @@ export class CodeforcesEngine {
 
     // 3. Deterministic Codeforces DNA Score (0 - 100)
     // Rating (max 40 pts)
-    const ratingPts = Math.min(Math.round(currentRating / 45), 40);
-    // Solved problems volume (max 30 pts)
-    const solvedPts = Math.min(Math.round(solvedProblemsCount / 4), 30);
-    // Hard problems (1400+) exposure (max 15 pts)
     const hardCount = difficultyBrackets["1400-1599"] + difficultyBrackets["1600-1799"] + difficultyBrackets["1800+"];
-    const hardPts = Math.min(hardCount * 2, 15);
-    // Contest participation (max 15 pts)
-    const contestPts = Math.min(Math.round(contestsCount * 1.2), 15);
-
-    const rawScore = ratingPts + solvedPts + hardPts + contestPts;
-    const finalScore = Math.min(Math.max(rawScore, 50), 98);
+    const { score: rawScore, confidence: coverage } = scoreCodeforces(currentRating, solvedProblemsCount, hardCount, contestsCount);
+    const finalScore = (isDemoWorkspace() ? Math.min(Math.max(rawScore, 50), 98) : Math.min(100, Math.max(0, rawScore)));
 
     // 4. Evidence Generation
     const evidence: Array<{ id: string; entity: string; skill: string; text: string; confidence: number; source: "Codeforces" }> = [];
@@ -230,7 +224,7 @@ export class CodeforcesEngine {
         entity: `Codeforces @${handle}`,
         skill: strongestTags[0].tag,
         text: `${strongestTags[0].count} accepted problems in ${strongestTags[0].tag} algorithms on Codeforces.`,
-        confidence: 95,
+        confidence: isDemoWorkspace() ? 95 : coverage,
         source: "Codeforces",
       });
     }
@@ -241,7 +235,7 @@ export class CodeforcesEngine {
         entity: `Codeforces @${handle}`,
         skill: "Advanced Problem Solving",
         text: `${hardCount} accepted problems rated 1400+ on Codeforces.`,
-        confidence: 92,
+        confidence: isDemoWorkspace() ? 92 : coverage,
         source: "Codeforces",
       });
     }
@@ -252,7 +246,7 @@ export class CodeforcesEngine {
         entity: `Codeforces @${handle}`,
         skill: "Competitive Programming",
         text: `Participated in ${contestsCount} rated Codeforces contests with maximum rating ${maxRating} (${maxRank}).`,
-        confidence: 94,
+        confidence: isDemoWorkspace() ? 94 : coverage,
         source: "Codeforces",
       });
     }
@@ -270,7 +264,7 @@ export class CodeforcesEngine {
 
     const dna: CodeforcesDNA = {
       score: finalScore,
-      confidence: 95,
+      confidence: isDemoWorkspace() ? 95 : coverage,
       handle,
       rating: currentRating,
       maxRating,

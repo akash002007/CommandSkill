@@ -1,15 +1,17 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { DocumentAccessPolicy } from "@/lib/document-access-policy";
 
-export async function GET(
+async function handleGET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await params;
-    const { user } = await getAuthenticatedUser(req);
+    const { user } = await getAuthenticatedUser(req, undefined, false);
+    if (!user) return NextResponse.json({ success: false, error: "Sign in required." }, { status: 401 });
 
     const doc = ServerStore.getDocumentById(id);
     if (!doc) {
@@ -45,13 +47,14 @@ export async function GET(
   }
 }
 
-export async function DELETE(
+async function handleDELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await params;
-    const { user } = await getAuthenticatedUser(req);
+    const { user } = await getAuthenticatedUser(req, undefined, false);
+    if (!user) return NextResponse.json({ success: false, error: "Sign in required." }, { status: 401 });
 
     const doc = ServerStore.getDocumentById(id);
     if (!doc) {
@@ -102,3 +105,6 @@ export async function DELETE(
     );
   }
 }
+
+export const GET = withWorkspace(handleGET);
+export const DELETE = withWorkspace(handleDELETE);

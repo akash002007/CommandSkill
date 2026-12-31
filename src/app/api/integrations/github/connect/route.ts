@@ -1,3 +1,4 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { getAuthenticatedUser } from "@/lib/auth-server";
@@ -5,7 +6,7 @@ import { requireVerifiedStudent } from "@/lib/student-access-server";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const rawUserId = searchParams.get("userId");
 
@@ -60,3 +61,5 @@ export async function GET(request: NextRequest) {
 
   return response;
 }
+
+export const GET = withWorkspace(handleGET);

@@ -1,3 +1,4 @@
+import { isDemoWorkspace } from "./workspace-scope";
 import { CertificateRecord, CertificateDNA } from "@/types";
 
 export class CertificateDNAEngine {
@@ -16,7 +17,7 @@ export class CertificateDNAEngine {
     const evidenceList: CertificateDNA["evidence"] = [];
 
     for (const cert of certificates) {
-      if (cert.status !== "COMPLETED") continue;
+      if (cert.status !== "COMPLETED" || (!isDemoWorkspace() && cert.expiryDate && !(Date.parse(cert.expiryDate) > Date.now()))) continue;
 
       if (cert.verificationStatus === "VERIFIED") {
         verifiedCount++;
@@ -39,7 +40,8 @@ export class CertificateDNAEngine {
             entity: cert.courseName || cert.certificateTitle,
             skill,
             text: `Verified ${cert.verificationStatus === "VERIFIED" ? "credential" : "certificate"} issued by ${cert.issuerName} (${cert.courseName})`,
-            confidence: cert.verificationConfidence === "HIGH" ? 95 : 80,
+            confidence: isDemoWorkspace() ? (cert.verificationConfidence === "HIGH" ? 95 : 80) :
+              Math.round(100 * [cert.verificationStatus === "VERIFIED", cert.issuerVerificationStatus === "VERIFIED"].filter(Boolean).length / 2),
             source: "Certificate",
           });
         }
@@ -59,7 +61,7 @@ export class CertificateDNAEngine {
       partiallyVerifiedCount * 15 +
       Math.min(Object.keys(skillCounts).length * 5, 25);
 
-    const score = totalCertificates === 0 ? 0 : Math.min(Math.max(rawScore, 40), 98);
+    const score = totalCertificates === 0 ? 0 : (isDemoWorkspace() ? Math.min(Math.max(rawScore, 40), 98) : Math.min(100, Math.max(0, rawScore)));
 
     return {
       score,

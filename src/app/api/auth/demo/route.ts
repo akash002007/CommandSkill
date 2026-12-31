@@ -1,3 +1,6 @@
+import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { isDemoAccount } from "@/lib/demo-accounts";
+import { inWorkspace } from "@/lib/workspace-scope";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { ServerStore } from "@/lib/server-store";
@@ -10,6 +13,10 @@ const DemoAuthSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const { user: currentUser } = await getAuthenticatedUser(req, undefined, false);
+    if (currentUser && !isDemoAccount(currentUser.id)) {
+      return NextResponse.json({ success: false, error: "Sign out before opening a demo." }, { status: 403 });
+    }
     const body = await req.json().catch(() => ({}));
     const parseResult = DemoAuthSchema.safeParse(body);
 
@@ -27,7 +34,7 @@ export async function POST(req: NextRequest) {
     const { role: requestedRole } = parseResult.data;
 
     // Retrieve or provision authorized demo profile from ServerStore
-    const demoResult = ServerStore.getDemoUser(requestedRole);
+    const demoResult = inWorkspace(true, () => ServerStore.getDemoUser(requestedRole));
 
     if (!demoResult) {
       return NextResponse.json(

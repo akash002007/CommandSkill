@@ -1,3 +1,4 @@
+import { inWorkspace } from "../workspace-scope";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SkillIntelligenceEngine } from "../skill-intelligence";
@@ -61,7 +62,7 @@ describe("SkillIntelligenceEngine - Canonical Normalization & Categorization", (
 
 describe("SkillIntelligenceEngine - Multi-Source Aggregation & Evidence Dossier", () => {
   it("aggregates skills across projects, assessments, certifications, and manual profile entries", () => {
-    const payload = SkillIntelligenceEngine.aggregateStudentSkills(defaultStudentUser);
+    const payload = inWorkspace(true, () => SkillIntelligenceEngine.aggregateStudentSkills(defaultStudentUser));
 
     assert.ok(payload.skills.length >= 10, "Should aggregate multiple skills");
     assert.ok(payload.overview.totalSkills >= 10);
@@ -77,7 +78,7 @@ describe("SkillIntelligenceEngine - Multi-Source Aggregation & Evidence Dossier"
   });
 
   it("strictly matches reference UI metrics for top skills", () => {
-    const payload = SkillIntelligenceEngine.aggregateStudentSkills(defaultStudentUser);
+    const payload = inWorkspace(true, () => SkillIntelligenceEngine.aggregateStudentSkills(defaultStudentUser));
 
     const js = payload.skills.find((s) => s.name === "JavaScript");
     assert.ok(js, "JavaScript should be present");
@@ -101,7 +102,7 @@ describe("SkillIntelligenceEngine - Multi-Source Aggregation & Evidence Dossier"
   });
 
   it("assigns verification tiers and confidence ratings accurately without fabrication", () => {
-    const payload = SkillIntelligenceEngine.aggregateStudentSkills(defaultStudentUser);
+    const payload = inWorkspace(true, () => SkillIntelligenceEngine.aggregateStudentSkills(defaultStudentUser));
 
     for (const skill of payload.skills) {
       assert.ok(
@@ -139,6 +140,7 @@ describe("SkillIntelligenceEngine - Multi-Source Aggregation & Evidence Dossier"
     const sampleRepos = [
       {
         id: "repo_1",
+        userId: "user_test",
         name: "test-repo",
         url: "https://github.com/test/repo",
         language: "TypeScript",

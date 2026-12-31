@@ -1,15 +1,17 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { DocumentAccessPolicy } from "@/lib/document-access-policy";
 
-export async function GET(
+async function handleGET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await params;
-    const { user } = await getAuthenticatedUser(req);
+    const { user } = await getAuthenticatedUser(req, undefined, false);
+    if (!user) return NextResponse.json({ success: false, error: "Sign in required." }, { status: 401 });
 
     const doc = ServerStore.getDocumentById(id);
     if (!doc) {
@@ -33,6 +35,22 @@ export async function GET(
         },
         { status: 403 }
       );
+    }
+
+    const original = ServerStore.getDocumentBuffer(id);
+    if (!original) {
+      return NextResponse.json({ success: false, error: "Original file unavailable. Please upload it again." }, { status: 404 });
+    }
+
+    if (req.nextUrl.searchParams.get("thumbnail") === "1") {
+      if (!["image/png", "image/jpeg", "image/webp"].includes(doc.mimeType)) {
+        return new NextResponse(null, { status: 415 });
+      }
+      return new NextResponse(new Uint8Array(original), { headers: {
+        "Content-Type": doc.mimeType,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      } });
     }
 
     // 2. Generate short-lived signed access token (15 minutes)
@@ -67,3 +85,5 @@ export async function GET(
     );
   }
 }
+
+export const GET = withWorkspace(handleGET);

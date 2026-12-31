@@ -110,15 +110,8 @@ interface DataContextType {
 }
 
 const DEFAULT_EMPTY_COMPANY: CompanyInfo = {
-  id: "comp_stripe",
-  name: "Stripe",
-  logo: "https://upload.wikimedia.org/wikipedia/commons/b/ba/Stripe_Logo%2C_revised_2016.svg",
-  industry: "Financial Infrastructure",
-  website: "https://stripe.com",
-  location: "San Francisco, CA",
-  companySize: "5,000+ employees",
-  foundedYear: 2010,
-  tagline: "Financial infrastructure for the internet",
+  id: "", name: "", logo: "", industry: "", website: "", location: "",
+  companySize: "", foundedYear: 0, tagline: "",
   description: "",
   about: "",
   perks: [],
@@ -167,16 +160,22 @@ function loadStudentDataModules() {
 }
 
 export function DataProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  return <AccountData key={user?.id ?? "guest"}>{children}</AccountData>;
+}
+
+function AccountData({ children }: { children: React.ReactNode }) {
+  const { user, role, isDemo, isAuthenticated, updateStudentProfile } = useAuth();
   const pathname = usePathname() || "";
-  const { user, role, isAuthenticated, updateStudentProfile } = useAuth();
+  const savedKey = isDemo ? "commandskill_saved_internships" : "commandskill_saved_internships:" + user?.id;
   const { success, info } = useToast();
 
   // Student states (lazily hydrated only inside workspace routes / authenticated sessions)
   const [internships, setInternships] = useState<Internship[]>([]);
-  const [savedInternshipIds, setSavedInternshipIds] = useState<string[]>(["intern_1", "intern_5"]);
+  const [savedInternshipIds, setSavedInternshipIds] = useState<string[]>(isDemo ? ["intern_1", "intern_5"] : []);
   const [applications, setApplications] = useState<Application[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [activeConversationId, setActiveConversationId] = useState<string>("conv_1");
+  const [activeConversationId, setActiveConversationId] = useState<string>(isDemo ? "conv_1" : "");
   const [communities, setCommunities] = useState<Community[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [localProjects, setLocalProjects] = useState<Project[]>([]);
@@ -235,7 +234,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
-      const storedSaved = localStorage.getItem("commandskill_saved_internships");
+      const storedSaved = localStorage.getItem(savedKey);
       if (storedSaved) {
         setSavedInternshipIds(JSON.parse(storedSaved));
       }
@@ -243,6 +242,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       // ignore
     }
 
+    if (!isDemo) return;
     const normRole = (role || "STUDENT").toUpperCase();
     const isNonStudentRole =
       normRole === "PLATFORM_ADMIN" ||
@@ -316,7 +316,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, pathname, role]);
+  }, [isAuthenticated, isDemo, pathname, role, savedKey]);
 
   const projects = useMemo(
     () => (isStudentUser ? ((user as StudentProfile).projects ?? []) : localProjects),
@@ -330,7 +330,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         const isSaved = prev.includes(id);
         const updated = isSaved ? prev.filter((item) => item !== id) : [...prev, id];
         try {
-          localStorage.setItem("commandskill_saved_internships", JSON.stringify(updated));
+          localStorage.setItem(savedKey, JSON.stringify(updated));
         } catch {
           // ignore
         }
@@ -422,8 +422,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const newMsg = {
       id: `msg_${Date.now()}`,
       conversationId,
-      senderId: "student_01",
-      senderName: "Alex Rivera",
+      senderId: userRef.current?.id || "",
+      senderName: userRef.current?.name || "Student",
       senderAvatar:
         "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
       content: text.trim(),
@@ -448,6 +448,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       })
     );
 
+    if (!isDemo) return;
     const timer = setTimeout(() => {
       timersRef.current.delete(timer);
       const activeConv = conversationsRef.current.find((c) => c.id === conversationId);
@@ -551,10 +552,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       const newPost = {
         id: `post_${Date.now()}`,
         author: {
-          name: "Alex Rivera",
-          avatar:
-            "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-          headline: "CS Junior @ Stanford",
+          name: userRef.current?.name || "Student",
+          avatar: userRef.current?.avatar || "",
+          headline: (userRef.current as StudentProfile)?.headline || "",
         },
         title,
         content,
@@ -822,6 +822,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       })
     );
 
+    if (!isDemo) return;
     const timer = setTimeout(() => {
       timersRef.current.delete(timer);
       const activeConv = recruiterConversationsRef.current.find((c) => c.id === conversationId);

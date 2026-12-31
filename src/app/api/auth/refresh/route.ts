@@ -39,6 +39,8 @@ export async function POST(req: NextRequest) {
       userId: payload.userId,
       email: payload.email,
       role: payload.role,
+      company_id: payload.company_id,
+      college_id: payload.college_id,
       name: payload.name,
       googleId: payload.googleId,
       authProvider: payload.authProvider,

@@ -4,7 +4,7 @@ export class ResumeDNAEngine {
   /**
    * Evaluates extracted resume text content and generates structured, evidence-backed Resume DNA.
    */
-  static analyze(extractedText: string, studentName?: string): ResumeDNA {
+  static analyze(extractedText: string, studentName?: string, demo = false): ResumeDNA {
     if (!extractedText || extractedText.length < 15) {
       throw new Error("Cannot analyze resume: Extracted text is empty or invalid.");
     }
@@ -28,6 +28,42 @@ export class ResumeDNAEngine {
       { name: "Machine Learning", category: "AI / ML", keywords: ["machine learning", "ml", "tensorflow", "pytorch"] },
     ];
 
+    if (!demo) {
+      // Only count complete terms in the document, never parts of unrelated words.
+      const lines = extractedText.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      const skills: ResumeDNA["skills"] = [];
+      for (const skill of skillCatalog) {
+        const words = skill.keywords.filter(word => word.length > 2 && !["sql", "css", "pytest", "container", "unit test"].includes(word));
+        const pattern = new RegExp("\\b(?:" + words.map(word => word.replaceAll(".", "\\.")).join("|") + ")\\b", "i");
+        const matches = lines.filter(line => pattern.test(line));
+        if (matches.length) skills.push({
+          name: skill.name, category: skill.category, evidence: matches[0].slice(0, 300),
+          confidence: Math.round(100 * matches.length / (matches.length + 1)),
+        });
+      }
+      const checks = [
+        [/\b\S+@\S+\.\S+|linkedin\.com\/|github\.com\//i.test(extractedText), "contact information"],
+        [/\b(university|college|bachelor|master|degree|b\.?tech|phd)\b/i.test(extractedText), "education"],
+        [skills.length > 0, "technical skills"],
+        [/\b(built|implemented|designed|deployed|developed|created)\s+\S+/i.test(extractedText), "project contributions"],
+        [/\b(intern(ship)?|employed|worked at|volunteer(ed)?|freelance)\b/i.test(extractedText), "experience"],
+        [/\d+(?:\.\d+)?\s*(?:%|users\b|ms\b|requests\b|customers\b)/i.test(extractedText), "measurable outcomes"],
+      ] as const;
+      const found = checks.filter(([ok]) => ok).map(([, label]) => label);
+      const missing = checks.filter(([ok]) => !ok).map(([, label]) => label);
+      const score = Math.round(100 * found.length / checks.length);
+      return {
+        score, confidence: score, primaryStrength: skills[0]?.name || "",
+        summary: "Resume coverage: " + found.length + " of " + checks.length + " indicators detected.",
+        skills, education: [], projects: [], experience: [], certifications: [], achievements: [],
+        strengths: found, weaknesses: missing, recommendations: missing.map(label => "Include " + label + " where applicable."),
+        evidence: skills.map(({name, evidence, confidence}, i) => ({
+          id: "resume_" + i, entity: "Resume", skill: name, text: evidence, confidence, source: "Resume",
+        })),
+      };
+    }
+
+    // Legacy demonstration fixture.
     const detectedSkills: Array<{ name: string; category: string; confidence: number; evidence: string }> = [];
     const evidenceItems: Array<{ id: string; entity: string; skill: string; text: string; confidence: number; source: "Resume" }> = [];
 

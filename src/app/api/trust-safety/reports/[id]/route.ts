@@ -1,10 +1,11 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { TrustSafetyEngine } from "@/lib/trust-safety-engine";
 import { getAuthenticatedUser } from "@/lib/auth-server";
 import { requireRole } from "@/lib/authorization";
 import { TrustSafetyStatus, ReportPriority } from "@/types";
 
-export async function GET(
+async function handleGET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -40,7 +41,7 @@ export async function GET(
   return NextResponse.json({ success: true, report });
 }
 
-export async function PATCH(
+async function handlePATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -105,3 +106,6 @@ export async function PATCH(
     return NextResponse.json({ success: false, error: err.message || "Failed to update report" }, { status: 500 });
   }
 }
+
+export const GET = withWorkspace(handleGET);
+export const PATCH = withWorkspace(handlePATCH);

@@ -96,23 +96,29 @@ export default function StudentDocumentsPage() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
 
+  const [loadError, setLoadError] = useState(false);
   const fetchDocuments = useCallback(async () => {
+    if (!user?.id) return;
+    setLoadError(false);
     setIsLoading(true);
     try {
-      const res = await fetch("/api/documents");
-      if (res.ok) {
-        const data = await res.json();
-        setDocuments(data.documents || []);
-      }
+      const res = await fetch("/api/documents", { cache: "no-store" });
+      if (!res.ok) throw new Error("Documents unavailable");
+      const data = await res.json();
+      setDocuments(data.documents || []);
     } catch (err) {
+      setLoadError(true);
       console.warn("Failed to load documents:", err);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
-    fetchDocuments();
+    setDocuments([]);
+    void fetchDocuments();
+    window.addEventListener("focus", fetchDocuments);
+    return () => window.removeEventListener("focus", fetchDocuments);
   }, [fetchDocuments]);
 
   // Filtered Documents
@@ -121,10 +127,13 @@ export default function StudentDocumentsPage() {
       const matchesSearch =
         doc.fileName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         doc.documentType.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (doc.id.startsWith("cert_") && "certificate".includes(searchQuery.toLowerCase())) ||
         (doc.decisionReason && doc.decisionReason.toLowerCase().includes(searchQuery.toLowerCase()));
 
       const matchesType =
-        selectedTypeFilter === "ALL" || doc.documentType === selectedTypeFilter;
+        selectedTypeFilter === "ALL" ||
+        (selectedTypeFilter === "CERTIFICATE" && doc.id.startsWith("cert_")) ||
+        (doc.documentType === selectedTypeFilter && !doc.id.startsWith("cert_"));
 
       const matchesStatus =
         selectedStatusFilter === "ALL" || doc.verificationStatus === selectedStatusFilter;
@@ -283,7 +292,8 @@ export default function StudentDocumentsPage() {
   };
 
   // Handle Secure Access / Preview
-  const handlePreview = async (doc: DocumentRecord) => {
+  const handlePreview = useCallback(async (doc: DocumentRecord) => {
+    setPreviewUrl(null);
     setPreviewDoc(doc);
     setIsPreviewLoading(true);
     try {
@@ -301,7 +311,17 @@ export default function StudentDocumentsPage() {
     } finally {
       setIsPreviewLoading(false);
     }
-  };
+  }, [toastError]);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const target = documents.find(doc => doc.id === url.searchParams.get("document"));
+    if (target) {
+      url.searchParams.delete("document");
+      window.history.replaceState(window.history.state, "", url);
+      void handlePreview(target);
+    }
+  }, [documents, handlePreview]);
 
   // Handle Delete
   const handleDelete = async (doc: DocumentRecord) => {
@@ -411,7 +431,7 @@ export default function StudentDocumentsPage() {
                 Document Management & Verification
               </h1>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Automated-first credential verification pipeline with student-initiated manual review fallback.
+                Find your verification documents, resumes, certificates and other uploads here.
               </p>
             </div>
           </div>
@@ -519,6 +539,8 @@ export default function StudentDocumentsPage() {
             <option value="PROJECT_CERTIFICATE">Project Certificate</option>
             <option value="GOVERNMENT_ID">Government ID</option>
             <option value="COLLEGE_ID">College ID</option>
+            <option value="CERTIFICATE">Certificates</option>
+            <option value="OTHER">Other documents</option>
           </select>
 
           <select
@@ -528,6 +550,7 @@ export default function StudentDocumentsPage() {
             className="h-9 px-3 rounded-lg text-xs font-medium bg-background border border-border text-foreground focus:outline-none focus:ring-1 focus:ring-blue-500"
           >
             <option value="ALL">All Statuses</option>
+            <option value="UPLOADED">Uploaded</option>
             <option value="AUTO_VERIFIED">Automatically Verified</option>
             <option value="VERIFIED">Verified by Officer</option>
             <option value="VERIFICATION_FAILED">Verification Unsuccessful</option>
@@ -540,7 +563,11 @@ export default function StudentDocumentsPage() {
       </div>
 
       {/* Documents Grid */}
-      {filteredDocs.length > 0 ? (
+      {loadError ? (
+        <p role="alert" className="py-8 text-center">Could not load your documents. Refresh to try again.</p>
+      ) : isLoading && !documents.length ? (
+        <p role="status" className="py-8 text-center">Loading your documents…</p>
+      ) : filteredDocs.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredDocs.map((doc) => {
             const typeConfig = DOCUMENT_TYPE_LABELS[doc.documentType] || DOCUMENT_TYPE_LABELS.OTHER;
@@ -571,7 +598,7 @@ export default function StudentDocumentsPage() {
                       </div>
                       <div className="min-w-0">
                         <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block truncate">
-                          {typeConfig.label}
+                          {doc.id.startsWith("cert_") ? "Certificate" : typeConfig.label}
                         </span>
                         <div className="text-xs text-muted-foreground truncate">
                           {doc.fileSize} • {new Date(doc.uploadedAt).toLocaleDateString()}
@@ -582,6 +609,14 @@ export default function StudentDocumentsPage() {
                     <div className="shrink-0 max-w-full">{getStatusBadge(doc.verificationStatus, doc.verificationMethod)}</div>
                   </div>
 
+                  {["image/png", "image/jpeg", "image/webp"].includes(doc.mimeType) && (
+                    <button type="button" onClick={() => handlePreview(doc)} aria-label={`Preview ${doc.fileName}`}
+                      className="block w-full overflow-hidden rounded-lg bg-muted/50 border border-border">
+                      <img src={`/api/documents/${doc.id}/access?thumbnail=1`} alt={doc.fileName}
+                        loading="lazy" className="w-full h-36 object-contain"
+                        onError={e => { e.currentTarget.parentElement!.hidden = true; }} />
+                    </button>
+                  )}
                   {/* File Name */}
                   <div>
                     <h3 className="text-sm font-bold text-foreground truncate" title={doc.fileName}>
@@ -691,7 +726,7 @@ export default function StudentDocumentsPage() {
                   {doc.isSensitive && (
                     <div className="text-[10px] text-muted-foreground flex items-center gap-1">
                       <ShieldCheck className="w-3 h-3 text-blue-500" />
-                      Encrypted Sensitive Credential (Restricted Access)
+                      Private document • Restricted access
                     </div>
                   )}
                 </div>
@@ -927,26 +962,20 @@ export default function StudentDocumentsPage() {
           {isPreviewLoading ? (
             <div className="p-8 text-center text-xs text-muted-foreground">
               <RefreshCw className="w-6 h-6 animate-spin mx-auto text-blue-500 mb-2" />
-              Establishing secure encrypted session...
+              Opening document…
             </div>
           ) : previewUrl ? (
             <div className="space-y-3">
-              <div className="p-4 rounded-xl bg-slate-900 text-slate-100 font-mono text-xs space-y-2 border border-slate-800">
-                <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-                  <span className="font-bold text-blue-400">{previewDoc?.fileName}</span>
-                  <span className="text-[10px] text-slate-400">ID: {previewDoc?.id}</span>
-                </div>
-                <div>Type: {previewDoc?.documentType}</div>
-                <div>Status: {previewDoc?.verificationStatus} ({previewDoc?.confidenceScore}% confidence)</div>
-                <div>Size: {previewDoc?.fileSize} • MIME: {previewDoc?.mimeType}</div>
-                <div>Uploaded: {previewDoc?.uploadedAt ? new Date(previewDoc.uploadedAt).toLocaleString() : "Recently"}</div>
-                {previewDoc?.extractedData?.rawTextPreview && (
-                  <div className="pt-2 border-t border-slate-800 text-[11px] text-slate-300">
-                    <span className="text-slate-400 block mb-1">OCR Stream Preview:</span>
-                    {previewDoc.extractedData.rawTextPreview}
-                  </div>
-                )}
-              </div>
+              {previewDoc?.mimeType === "application/pdf" ? (
+                <iframe title={previewDoc.fileName} src={previewUrl + "&inline=true"}
+                  className="h-[56vh] w-full rounded-lg border border-border" />
+              ) : previewDoc && ["image/jpeg", "image/png", "image/webp"].includes(previewDoc.mimeType) ? (
+                <img src={previewUrl + "&inline=true"} alt={previewDoc.fileName}
+                  className="max-h-[56vh] w-full rounded-lg object-contain bg-muted/40" />
+              ) : (
+                <p className="py-6 text-sm">Download this document to open it on your device.</p>
+              )}
+              <p className="text-xs text-muted-foreground break-all">{previewDoc?.fileName} · {previewDoc?.fileSize}</p>
 
               <div className="flex items-center justify-between pt-2">
                 <span className="text-[11px] text-muted-foreground flex items-center gap-1">

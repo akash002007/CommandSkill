@@ -1,3 +1,5 @@
+import { careerGoalProgress } from "@/lib/career-goals";
+import { isDemoAccount } from "@/lib/demo-accounts";
 import {
   CareerDNA,
   CareerDNAScoreDimensions,
@@ -138,7 +140,7 @@ export function buildCareerDNADimensions(
 
   const verifiedDocs = documents.filter(isDocVerified);
   const breakdown = careerDNA?.sourceBreakdown;
-  const dims = careerDNA?.dimensions as Partial<CareerDNAScoreDimensions> | undefined;
+  const dims = careerDNA?.scoringVersion === "evidence-v1" && !careerDNA.githubStats ? undefined : careerDNA?.dimensions as Partial<CareerDNAScoreDimensions> | undefined;
 
   // 1. SKILLS
   const dnaTopSkills = Array.isArray(careerDNA?.topSkills) ? careerDNA.topSkills : [];
@@ -158,7 +160,7 @@ export function buildCareerDNADimensions(
     if (sk?.name) verifiedSkillNames.add(sk.name.trim().toLowerCase());
   }
   const verifiedSkillsCount =
-    (careerDNA as any)?.verifiedSkillsCount ?? verifiedSkillNames.size;
+    careerDNA?.verifiedSkillsCount ?? verifiedSkillNames.size;
 
   const selfReportedSkillNames = new Set<string>();
   for (const sk of profileSkills) {
@@ -176,7 +178,7 @@ export function buildCareerDNADimensions(
   const selfReportedSkillsCount = selfReportedSkillNames.size;
 
   const skillsScoreRaw =
-    breakdown?.skillsScore ??
+    careerDNA?.scoringVersion === "evidence-v1" ? breakdown?.skillsScore ?? null : breakdown?.skillsScore ??
     (dims?.technicalDepth !== undefined && dims?.technicalBreadth !== undefined
       ? (dims.technicalDepth + dims.technicalBreadth) / 2
       : null);
@@ -219,7 +221,9 @@ export function buildCareerDNADimensions(
         : { text: "Connect GitHub to verify", tone: "muted" },
     ],
     summary:
-      "Technical capabilities validated across source code analysis, resume parsing, and verified credentials.",
+      careerDNA?.scoringVersion === "evidence-v1"
+        ? "Scores use matched assessments or the share of supporting sources across projects, repositories, resumes and credentials."
+        : "Technical capabilities validated across source code analysis, resume parsing, and verified credentials.",
   };
 
   // 2. PROJECTS
@@ -233,6 +237,7 @@ export function buildCareerDNADimensions(
 
   const verifiedProjectTitles = new Set(
     featuredProjects
+      .filter(p => careerDNA?.scoringVersion !== "evidence-v1" || p.id.startsWith("project_gh_"))
       .map((p) => p?.title?.trim().toLowerCase())
       .filter((t): t is string => Boolean(t))
   );
@@ -247,7 +252,7 @@ export function buildCareerDNADimensions(
   const totalProjectsCount = allProjectTitles.size;
   const verifiedProjectsCount = verifiedProjectTitles.size;
   const projectsScoreRaw =
-    breakdown?.projectsScore ??
+    careerDNA?.scoringVersion === "evidence-v1" ? breakdown?.projectsScore ?? null : breakdown?.projectsScore ??
     (dims?.projectComplexity !== undefined ? dims.projectComplexity : null);
   const projectsScore = projectsScoreRaw !== null ? clampScore(projectsScoreRaw) : null;
 
@@ -369,7 +374,7 @@ export function buildCareerDNADimensions(
     dimensionEntries.length > 0
       ? dimensionEntries.reduce((acc, item) => acc + item.score, 0) /
         dimensionEntries.length
-      : careerDNA?.overallScore ?? null;
+      : careerDNA?.scoringVersion === "evidence-v1" ? null : careerDNA?.overallScore ?? null;
   const strengthsScore = strengthsScoreRaw !== null ? clampScore(strengthsScoreRaw) : null;
 
   const strengthsVerification: DimensionVerificationLevel =
@@ -518,58 +523,9 @@ export function buildCareerDNADimensions(
       "Accredited certificates, competitive programming milestones, and verified platform distinctions.",
   };
 
-  // 7. CAREER GOALS
-  const directions = Array.isArray(careerDNA?.potentialCareerDirections)
-    ? careerDNA.potentialCareerDirections
-    : [];
-  const hasHeadlineOrSpec = Boolean(
-    student?.specialization?.trim() || student?.headline?.trim()
-  );
-  const hasAvailabilityStatus = Boolean(student?.status?.trim());
-  const primaryGoalLabel =
-    directions[0] ||
-    student?.specialization?.trim() ||
-    student?.headline?.trim() ||
-    "Set target career role";
-
-  const goalCompletenessParts = [
-    hasHeadlineOrSpec,
-    hasAvailabilityStatus,
-    Boolean(student?.bio?.trim()),
-    directions.length > 0,
-  ].filter(Boolean).length;
-
-  const goalsScore =
-    goalCompletenessParts > 0
-      ? clampScore(40 + goalCompletenessParts * 15)
-      : null;
-
-  const goalsVerification: DimensionVerificationLevel =
-    directions.length > 0 && hasHeadlineOrSpec
-      ? "mixed"
-      : hasHeadlineOrSpec || hasAvailabilityStatus
-      ? "self-reported"
-      : "unverified";
-
-  const goalsCard: CareerDNADimensionCardData = {
-    id: "goals",
-    title: "Career Goals",
-    score: goalsScore,
-    scoreLabel: goalsScore !== null ? `${goalsScore}%` : "Not set",
-    verificationLevel: goalsVerification,
-    verificationBadgeLabel: getBadgeLabel(goalsVerification),
-    statusLines: [
-      {
-        text: primaryGoalLabel,
-        tone: hasHeadlineOrSpec || directions.length > 0 ? "verified" : "muted",
-      },
-      hasHeadlineOrSpec && hasAvailabilityStatus
-        ? { text: "Target role & availability set", tone: "info" }
-        : { text: "Set short-term career direction", tone: "muted" },
-    ],
-    summary:
-      "Your stated career trajectory, role preferences, and alignment with verified technical capabilities.",
-  };
+  const goalsCard = student && isDemoAccount(student.id)
+    ? demoGoalsCard(student, careerDNA)
+    : savedGoalsCard(student?.careerGoals);
 
   return [
     skillsCard,
@@ -689,3 +645,76 @@ export function buildCareerDNANextSteps(
   return steps.slice(0, 3);
 }
 
+
+
+function savedGoalsCard(goals: StudentProfile["careerGoals"]): CareerDNADimensionCardData {
+  const { completed, total, score } = careerGoalProgress(goals);
+  const level = completed ? "self-reported" : "unverified";
+  return {
+    id: "goals",
+    title: "Career Goals",
+    score,
+    scoreLabel: `${score}%`,
+    verificationLevel: level,
+    verificationBadgeLabel: completed ? getBadgeLabel(level) : "Not set",
+    statusLines: [
+      { text: goals?.targetRole?.trim() || "Set a target role", tone: goals?.targetRole ? "info" : "muted" },
+      { text: `${completed} of ${total} goal fields saved`, tone: "info" },
+    ],
+    summary: "This percentage shows how much of your career plan you have saved. Each field counts equally.",
+  };
+}
+
+function demoGoalsCard(student: StudentProfile, careerDNA: CareerDNADimensionsInput["careerDNA"]): CareerDNADimensionCardData {
+  const directions = Array.isArray(careerDNA?.potentialCareerDirections)
+    ? careerDNA.potentialCareerDirections
+    : [];
+  const hasHeadlineOrSpec = Boolean(
+    student?.specialization?.trim() || student?.headline?.trim()
+  );
+  const hasAvailabilityStatus = Boolean(student?.status?.trim());
+  const primaryGoalLabel =
+    directions[0] ||
+    student?.specialization?.trim() ||
+    student?.headline?.trim() ||
+    "Set target career role";
+
+  const goalCompletenessParts = [
+    hasHeadlineOrSpec,
+    hasAvailabilityStatus,
+    Boolean(student?.bio?.trim()),
+    directions.length > 0,
+  ].filter(Boolean).length;
+
+  const goalsScore =
+    goalCompletenessParts > 0
+      ? clampScore(40 + goalCompletenessParts * 15)
+      : null;
+
+  const goalsVerification: DimensionVerificationLevel =
+    directions.length > 0 && hasHeadlineOrSpec
+      ? "mixed"
+      : hasHeadlineOrSpec || hasAvailabilityStatus
+      ? "self-reported"
+      : "unverified";
+
+  return {
+    id: "goals",
+    title: "Career Goals",
+    score: goalsScore,
+    scoreLabel: goalsScore !== null ? `${goalsScore}%` : "Not set",
+    verificationLevel: goalsVerification,
+    verificationBadgeLabel: getBadgeLabel(goalsVerification),
+    statusLines: [
+      {
+        text: primaryGoalLabel,
+        tone: hasHeadlineOrSpec || directions.length > 0 ? "verified" : "muted",
+      },
+      hasHeadlineOrSpec && hasAvailabilityStatus
+        ? { text: "Target role & availability set", tone: "info" }
+        : { text: "Set short-term career direction", tone: "muted" },
+    ],
+    summary:
+      "Your stated career trajectory, role preferences, and alignment with verified technical capabilities.",
+  };
+}

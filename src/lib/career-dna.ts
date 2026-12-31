@@ -1,3 +1,7 @@
+import { isDemoWorkspace } from "./workspace-scope";
+import { SkillIntelligenceEngine } from "./skill-intelligence";
+import { ProjectIntelligenceEngine } from "./project-intelligence";
+import { getActiveResumeRecord } from "./server-store";
 import {
   CareerDNA,
   CareerDNASnapshot,
@@ -7,7 +11,7 @@ import {
 } from "@/types";
 import {
   saveCareerDNA,
-  getCareerDNA,
+  getStoredCareerDNA,
   getGitHubConnection,
   getGitHubRepositories,
   getCodeforcesConnection,
@@ -34,11 +38,36 @@ export class CareerDNABuilder {
     skillEvidences: SkillEvidence[],
     repositories: GitHubRepository[]
   ): CareerDNA {
-    const existingDNA = getCareerDNA(userId);
+    const demo = isDemoWorkspace();
+    const stored = getStoredCareerDNA(userId);
+    const existingDNA = demo || stored?.scoringVersion === "evidence-v1" ? stored : null;
+    const profile = ServerStore.getStudentProfileById(userId);
+    if (!demo) {
+      // Workers may send a previous snapshot. Rebuild from current, owned sources.
+      repositories = repositories.filter(r => r.userId === userId && !r.isFork &&
+        (r.language || Object.values(r.languages || {}).some(bytes => bytes > 0)));
+      skillEvidences = SkillIntelligenceEngine.extractSkillEvidences(userId, repositories);
+      const manual = (Array.isArray(profile?.projects) ? profile.projects : []).filter(p => p?.title?.trim() && !p.id?.startsWith("project_gh_"));
+      const imported = ProjectIntelligenceEngine.extractProjects(repositories).map(p => {
+        const repo = repositories.find(r => p.id === "project_gh_" + r.githubRepositoryId);
+        return { ...p, description: repo?.description || "", technologies: p.technologies.filter(t => t !== "Software Development") };
+      });
+      projects = [...new Map([...manual, ...imported].map(p => [p.githubUrl || p.id || p.title, p])).values()];
+    }
     const now = new Date().toISOString();
 
     // 1. Extract Normalized Evidence Objects (Physical Evidence Engine)
-    const normalizedEvidences = EvidenceEngine.extractEvidence(repositories);
+    const normalizedEvidences = demo ? EvidenceEngine.extractEvidence(repositories) :
+      repositories.flatMap(repo => {
+        const languages = Object.entries(repo.languages || {}).filter(([, bytes]) => bytes > 0);
+        const total = languages.reduce((n, [, bytes]) => n + bytes, 0);
+        return languages.map(([skill, bytes]) => ({
+          id: "language_" + repo.id + "_" + skill, type: "SKILL" as const, skill,
+          repositoryId: repo.id, repositoryName: repo.name, source: "REPOSITORY_LANG" as const,
+          reason: skill + " accounts for " + bytes.toLocaleString() + " bytes in " + repo.name + ".",
+          confidence: bytes / total, weight: bytes / total, detectedAt: repo.updatedAt,
+        }));
+      });
 
     // 2. Calculate Deterministic Numerical Scores & Confidence (Deterministic Scoring Engine)
     const {
@@ -48,7 +77,7 @@ export class CareerDNABuilder {
       scoringWeights,
       scoringVersion,
       analysisVersion,
-    } = DeterministicScoringEngine.calculateScores(repositories, normalizedEvidences);
+    } = DeterministicScoringEngine.calculateScores(repositories, normalizedEvidences, demo);
 
     // 3. Generate Natural Language Explanations & Career Directions (AI Evidence Interpreter)
     const {
@@ -56,7 +85,19 @@ export class CareerDNABuilder {
       dimensionExplanations,
       potentialCareerDirections,
       skillGaps,
-    } = CareerDNAAIInterpreter.interpret(
+    } = !demo ? {
+      summary: "",
+      dimensionExplanations: {
+        technicalDepth: "Repositories with measured language usage",
+        technicalBreadth: "Distinct languages across original repositories",
+        projectComplexity: "Architecture and integration indicators in repository metadata",
+        engineeringQuality: "README availability and testing indicators",
+        projectCompleteness: "Description, README and programming language coverage",
+        problemSolving: "Algorithm and problem-solving indicators in repository metadata",
+        consistency: "Distinct months represented by latest pushes",
+      },
+      potentialCareerDirections: [] as string[], skillGaps: [] as string[],
+    } : CareerDNAAIInterpreter.interpret(
       dimensions,
       overallScore,
       normalizedEvidences,
@@ -66,7 +107,7 @@ export class CareerDNABuilder {
 
     // 4. Merge Skill Evidences incrementally
     const mergedSkillMap = new Map<string, SkillEvidence>();
-    if (existingDNA?.skillEvidences) {
+    if (demo && existingDNA?.skillEvidences) {
       for (const ev of existingDNA.skillEvidences) {
         mergedSkillMap.set(ev.skill, ev);
       }
@@ -79,7 +120,11 @@ export class CareerDNABuilder {
     );
 
     // 5. Top Skills
-    const topSkills = allSkillEvidences.slice(0, 10).map((ev) => ({
+    const skillReport = !demo && profile ? SkillIntelligenceEngine.aggregateStudentSkills(profile) : null;
+    const supportedSkills = skillReport?.skills.filter(skill => skill.verificationTier !== "self-reported") || [];
+    const topSkills = !demo ? supportedSkills.slice(0, 10).map(skill => ({
+      name: skill.name, score: skill.proficiency, evidenceCount: skill.evidenceCount,
+    })) : allSkillEvidences.slice(0, 10).map((ev) => ({
       name: ev.skill,
       score: ev.confidence,
       evidenceCount: repositories.filter(
@@ -130,7 +175,7 @@ export class CareerDNABuilder {
           rank: cfConn.rank,
           solvedProblemsCount: cfConn.solvedProblemsCount,
           contestsCount: cfConn.contestsCount,
-          lastSyncAt: cfConn.lastSyncedAt || now,
+          lastSyncAt: cfConn.lastSyncedAt || (demo ? now : ""),
         }
       : null;
 
@@ -143,7 +188,7 @@ export class CareerDNABuilder {
           hardSolved: lcConn.hardSolved,
           contestRating: lcConn.contestRating,
           ranking: lcConn.ranking,
-          lastSyncAt: lcConn.lastSyncedAt || now,
+          lastSyncAt: lcConn.lastSyncedAt || (demo ? now : ""),
         }
       : null;
 
@@ -152,7 +197,7 @@ export class CareerDNABuilder {
           totalCertificates: certDNA.totalCertificates,
           verifiedCertificates: certDNA.verifiedCount,
           topSkills: certDNA.topVerifiedSkills.map((s: { name: string; certificateCount: number }) => s.name),
-          lastAnalysisAt: now,
+          lastAnalysisAt: demo ? now : existingDNA?.certificateStats?.lastAnalysisAt || now,
         }
       : null;
 
@@ -165,13 +210,13 @@ export class CareerDNABuilder {
           datasetsCount: hfConn.datasetsCount,
           spacesCount: hfConn.spacesCount,
           totalLikes: hfConn.totalLikes,
-          lastSyncAt: hfConn.lastSyncedAt || now,
+          lastSyncAt: hfConn.lastSyncedAt || (demo ? now : ""),
         }
       : null;
 
     // 7. Source Statuses & Availability-Aware Breakdown Scores
     const ghConn = getGitHubConnection(userId);
-    const hasGithub = Boolean(repositories.length > 0 || (ghConn && (ghConn.syncStatus === "SYNCED" || Boolean(ghConn.syncCompletedAt))));
+    const hasGithub = !demo ? repositories.length > 0 : Boolean(repositories.length > 0 || (ghConn && (ghConn.syncStatus === "SYNCED" || Boolean(ghConn.syncCompletedAt))));
     const isGhSyncing = Boolean(ghConn && ghConn.syncStatus === "SYNCING");
     const githubScore = hasGithub ? overallScore : null;
 
@@ -179,9 +224,9 @@ export class CareerDNABuilder {
     const hasCodeforces = Boolean(isCfVerified && cfConn && cfConn.syncStatus === "SYNCED");
     const hasLeetCode = Boolean(isLcVerified && lcConn && lcConn.syncStatus === "SYNCED");
     const hasCertificates = Boolean(certDNA && certDNA.totalCertificates > 0);
-    const hasHuggingFace = Boolean(isHfConnected && hfConn);
+    const hasHuggingFace = Boolean(isHfConnected && hfConn && (demo || hfConn.syncStatus === "SYNCED"));
 
-    const sourceStatuses = {
+    const sourceStatuses: NonNullable<CareerDNA["sourceStatuses"]> = {
       resume: "ANALYZED" as const,
       github: hasGithub ? ("ANALYZED" as const) : isGhSyncing ? ("PROCESSING" as const) : ("NOT_CONNECTED" as const),
       codeforces: hasCodeforces ? ("ANALYZED" as const) : ("NOT_CONNECTED" as const),
@@ -210,11 +255,34 @@ export class CareerDNABuilder {
       (d) => d.documentType === "INTERNSHIP_CERTIFICATE"
     );
 
-    const resumeScore = 81;
-    const projectsScore = hasProjects ? Math.round(85 * 1.02) : 80;
-    const skillsScore = 84;
-    const experienceScore = hasVerifiedInternship ? 88 : 76;
-    const educationScore = hasVerifiedDegree ? 92 : 82;
+    const resume = demo ? null : getActiveResumeRecord(userId);
+    const resumeScore = demo ? 81 : resume?.status === "COMPLETED" ? resume.resumeScore : null;
+    const coverage = (checks: boolean[]) => Math.round(100 * checks.filter(Boolean).length / checks.length);
+    const projectScores = projects.map(p => coverage([
+      Boolean(p.description?.trim()), Boolean(p.technologies?.some(t => t?.trim())),
+      Boolean(p.githubUrl?.trim() || p.documentUrl?.trim()), Boolean(p.liveUrl?.trim()),
+    ]));
+    const projectsScore = demo ? (hasProjects ? Math.round(85 * 1.02) : 80) :
+      hasProjects ? Math.round(projectScores.reduce((a,b) => a + b, 0) / projects.length) : null;
+    const skillsScore = demo ? 84 : supportedSkills.length ? skillReport!.overview.overallProgress : null;
+    // Experience currently has a single verifiable criterion: a valid internship credential.
+    const experienceScore = demo ? (hasVerifiedInternship ? 88 : 76) : hasVerifiedInternship ? 100 : null;
+    const education = profile?.onboardingCompleted ? profile : undefined;
+    const academic = [
+      Boolean(education?.university?.trim() && education.university !== "University" && education.university !== education.email?.split("@")[1]),
+      Boolean(education?.degree?.trim() && !/^Undergraduate( Studies)?$/i.test(education.degree)),
+      Boolean(education?.specialization?.trim() && education.specialization !== "General"),
+      Boolean(education?.graduationYear && education.graduationYear > 0 && education.specialization && education.specialization !== "General"),
+      hasVerifiedDegree,
+    ];
+    const educationScore = demo ? (hasVerifiedDegree ? 92 : 82) : academic.some(Boolean) ? coverage(academic) : null;
+    if (!demo) {
+      const status = (score: number | null) => score === null ? "NOT_CONNECTED" as const : "ANALYZED" as const;
+      sourceStatuses.resume = status(resumeScore);
+      sourceStatuses.skills = status(skillsScore);
+      sourceStatuses.education = status(educationScore);
+      sourceStatuses.experience = status(experienceScore);
+    }
 
     const sourceBreakdown = {
       resumeScore,
@@ -231,28 +299,25 @@ export class CareerDNABuilder {
 
     // Calculate composite overall Career DNA score incorporating GitHub evidence alongside other sources:
     // Resume + GitHub + Projects + Skills + Experience + Education -> Career DNA
-    let compositeOverallScore: number;
-    if (githubScore !== null) {
-      compositeOverallScore = Math.round(
-        resumeScore * 0.20 +
-        githubScore * 0.20 +
-        projectsScore * 0.20 +
-        skillsScore * 0.15 +
-        experienceScore * 0.15 +
-        educationScore * 0.10
-      );
-    } else {
-      compositeOverallScore = Math.round(
-        resumeScore * 0.25 +
-        projectsScore * 0.25 +
-        skillsScore * 0.20 +
-        experienceScore * 0.15 +
-        educationScore * 0.15
-      );
+    // Keep the existing matrix. Missing categories contribute no points; only
+    // GitHub has an alternate matrix. Confidence reports weighted coverage.
+    const weights: Record<string, number> = githubScore === null
+      ? { resumeScore: 25, projectsScore: 25, skillsScore: 20, experienceScore: 15, educationScore: 15 }
+      : { resumeScore: 20, githubScore: 20, projectsScore: 20, skillsScore: 15, experienceScore: 15, educationScore: 10 };
+    let points = 0;
+    let covered = 0;
+    for (const [name, weight] of Object.entries(weights)) {
+      const score = sourceBreakdown[name as keyof typeof sourceBreakdown];
+      if (score != null && Number.isFinite(score)) {
+        points += Math.max(0, Math.min(score, 100)) * weight;
+        covered += weight;
+      }
     }
+    const compositeOverallScore = Math.round(points / 100);
+    const confidence = demo ? analysisConfidence : covered;
 
     // 8. Next Best Actions
-    const nextBestActions = [
+    const nextBestActions = !demo ? [] : [
       {
         id: "act_testing",
         priority: "HIGH" as const,
@@ -283,7 +348,7 @@ export class CareerDNABuilder {
     const newSnapshot: CareerDNASnapshot = {
       snapshotId: `snap_${Date.now()}`,
       overallScore: compositeOverallScore,
-      analysisConfidence,
+      analysisConfidence: confidence,
       dimensions,
       capturedAt: now,
     };
@@ -295,28 +360,31 @@ export class CareerDNABuilder {
       id: `dna_${userId}`,
       userId,
       overallScore: compositeOverallScore,
-      analysisConfidence,
+      analysisConfidence: confidence,
       dimensions,
       dimensionExplanations,
       evidences: normalizedEvidences,
       topSkills,
+      verifiedSkillsCount: skillReport?.overview.verifiedSkillsCount,
       skillEvidences: allSkillEvidences,
       featuredProjects: projects.slice(0, 6),
-      summary,
+      summary: demo ? summary : covered
+        ? "Evidence covers " + covered + "% of the evaluation matrix. Missing sources contribute no points."
+        : "No scoreable evidence yet.",
       potentialCareerDirections,
       skillGaps,
       scoringVersion,
       analysisVersion,
-      scoringWeights,
+      scoringWeights: demo ? scoringWeights : weights,
       sourceStatuses,
       sourceBreakdown,
       nextBestActions,
-      githubStats: {
+      githubStats: !demo && !hasGithub ? null : {
         totalRepos: repositories.length,
         primaryLanguages,
         topRepoName: topRepoName || (repositories[0] ? repositories[0].name : "N/A"),
         totalStars,
-        lastSyncAt: now,
+        lastSyncAt: demo ? now : ghConn?.syncCompletedAt || repositories[0]?.updatedAt || "",
       },
       codeforcesStats,
       leetcodeStats,
@@ -326,6 +394,12 @@ export class CareerDNABuilder {
       updatedAt: now,
     };
 
+    if (!demo && !covered && !existingDNA) return newDNA;
+    if (!demo && existingDNA) {
+      const comparable = ({ updatedAt, history, evidences, ...rest }: CareerDNA) =>
+        JSON.stringify([rest, evidences.map(({ detectedAt, ...ev }) => ev)]);
+      if (comparable(existingDNA) === comparable(newDNA)) return existingDNA;
+    }
     saveCareerDNA(userId, newDNA);
     return newDNA;
   }
@@ -338,6 +412,7 @@ export class CareerDNABuilder {
     const repositories = getGitHubRepositories(userId);
     const { ProjectIntelligenceEngine } = require("@/lib/project-intelligence");
     const { SkillIntelligenceEngine } = require("@/lib/skill-intelligence");
+    if (!isDemoWorkspace()) return this.compileCareerDNA(userId, [], [], repositories);
     const projects = ProjectIntelligenceEngine.extractProjects(repositories);
     const skillEvidences = SkillIntelligenceEngine.extractSkillEvidences(userId, repositories);
     return this.compileCareerDNA(userId, projects, skillEvidences, repositories);

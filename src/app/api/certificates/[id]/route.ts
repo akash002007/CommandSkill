@@ -1,3 +1,5 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { studentFeatureDenial } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getCertificateById,
@@ -10,10 +12,12 @@ import {
 import { CertificateDNAEngine } from "@/lib/certificate-dna-engine";
 import { CareerDNABuilder } from "@/lib/career-dna";
 
-export async function GET(
+async function handleGET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denial = await studentFeatureDenial(request);
+  if (denial) return denial;
   try {
     const { id } = await params;
     const { searchParams } = new URL(request.url);
@@ -41,10 +45,12 @@ export async function GET(
   }
 }
 
-export async function DELETE(
+async function handleDELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denial = await studentFeatureDenial(request);
+  if (denial) return denial;
   try {
     const { id } = await params;
     const { searchParams } = new URL(request.url);
@@ -85,3 +91,6 @@ export async function DELETE(
     );
   }
 }
+
+export const GET = withWorkspace(handleGET);
+export const DELETE = withWorkspace(handleDELETE);

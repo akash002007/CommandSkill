@@ -1,3 +1,4 @@
+import { isDemoWorkspace } from "./workspace-scope";
 import {
   CandidateAssessmentRecord,
   CertificateRecord,
@@ -34,6 +35,26 @@ export class SkillIntelligenceEngine {
    * Kept for 100% backward compatibility with CareerDNABuilder.
    */
   static extractSkillEvidences(userId: string, repositories: GitHubRepository[]): SkillEvidence[] {
+    if (!isDemoWorkspace()) {
+      const originals = repositories.filter(r => !r.isFork && r.userId === userId);
+      const observations = new Map<string, { ids: Set<string>; bytes: number; repo: GitHubRepository }>();
+      for (const repo of originals) {
+        const languages = new Set([...Object.keys(repo.languages || {}), repo.language]);
+        for (const lang of languages) {
+          if (!lang || (!(repo.languages?.[lang] > 0) && repo.language !== lang)) continue;
+          const skill = this.normalizeSkillName(lang);
+          const entry = observations.get(skill) || { ids: new Set<string>(), bytes: 0, repo };
+          entry.ids.add(repo.id);
+          entry.bytes += repo.languages?.[lang] || 0;
+          observations.set(skill, entry);
+        }
+      }
+      return Array.from(observations, ([skill, entry]) => ({
+        id: "github_" + entry.repo.id + "_" + skill, skill, source: "github" as const,
+        sourceId: entry.repo.id, repoName: entry.repo.name, languageBytes: entry.bytes,
+        confidence: Math.round(100 * entry.ids.size / (entry.ids.size + 1)), detectedAt: entry.repo.updatedAt,
+      }));
+    }
     const skillMap = new Map<string, { totalBytes: number; repoCount: number; sampleRepo: string }>();
 
     for (const repo of repositories) {
@@ -108,11 +129,12 @@ export class SkillIntelligenceEngine {
     const now = new Date().toISOString();
 
     // 1. Fetch raw data from all platform stores
-    const repositories = getGitHubRepositories(studentId);
-    const certificates = getCertificates(studentId);
+    const demo = isDemoWorkspace();
+    const repositories = getGitHubRepositories(studentId).filter(r => demo || (!r.isFork && r.userId === studentId));
+    const certificates = getCertificates(studentId).filter(c => demo || !c.expiryDate || Date.parse(c.expiryDate) > Date.now());
     const resumeRecord = getActiveResumeRecord(studentId);
     const assessments = getStudentAssessments(studentId);
-    const projects: Project[] = student.projects || [];
+    const projects: Project[] = (student.projects || []).filter(p => demo || !p.id?.startsWith("project_gh_"));
     const manualSkills: string[] = student.skills || [];
 
     // Map to hold aggregated skill evidences: Canonical Skill -> Array of SkillEvidenceItem
@@ -132,9 +154,10 @@ export class SkillIntelligenceEngine {
 
     // --- Source 1: GitHub Repositories ---
     for (const repo of repositories) {
-      if (repo.languages) {
+      if (repo.languages && (demo || Object.keys(repo.languages).length)) {
         const totalRepoBytes = Object.values(repo.languages).reduce((a, b) => a + b, 0) || 1;
         for (const [lang, bytes] of Object.entries(repo.languages)) {
+          if (!demo && !(bytes > 0)) continue;
           const percentage = Math.round((bytes / totalRepoBytes) * 100);
           addEvidence(lang, {
             id: `ev_gh_${repo.id}_${lang.toLowerCase()}`,
@@ -160,7 +183,7 @@ export class SkillIntelligenceEngine {
         });
       }
 
-      if (repo.topics) {
+      if (demo && repo.topics) {
         for (const topic of repo.topics) {
           addEvidence(topic, {
             id: `ev_gh_top_${repo.id}_${topic.toLowerCase()}`,
@@ -188,7 +211,7 @@ export class SkillIntelligenceEngine {
           excerpt: proj.description,
           metric: `${proj.type || "Engineering"} Project (${proj.date || "Active"})`,
           timestamp: proj.date,
-          verified: Boolean(proj.githubUrl || proj.liveUrl),
+          verified: demo && Boolean(proj.githubUrl || proj.liveUrl),
         });
       }
     }
@@ -197,7 +220,8 @@ export class SkillIntelligenceEngine {
     // A. From ServerStore CertificateRecords
     for (const cert of certificates) {
       const certSkills = cert.skills || [];
-      const isVerified = cert.issuerVerificationStatus === "VERIFIED" || Boolean(cert.credentialId);
+      if (!demo && (cert.status !== "COMPLETED" || cert.verificationStatus !== "VERIFIED")) continue;
+      const isVerified = demo ? cert.issuerVerificationStatus === "VERIFIED" || Boolean(cert.credentialId) : true;
       for (const cSkill of certSkills) {
         addEvidence(cSkill, {
           id: `ev_cert_${cert.id}_${cSkill.toLowerCase().replace(/[^a-z0-9]/g, "_")}`,
@@ -211,7 +235,7 @@ export class SkillIntelligenceEngine {
         });
       }
       // If certificate title mentions AWS, Cloud, etc.
-      this.inferSkillsFromCertificateTitle(cert.certificateTitle || cert.courseName).forEach((s) => {
+      (demo ? this.inferSkillsFromCertificateTitle(cert.certificateTitle || cert.courseName) : this.scanTextForKnownSkills(cert.certificateTitle || cert.courseName || "")).forEach((s) => {
         addEvidence(s, {
           id: `ev_cert_inf_${cert.id}_${s.toLowerCase()}`,
           sourceType: "certificate",
@@ -226,7 +250,7 @@ export class SkillIntelligenceEngine {
     }
 
     // B. From student profile certifications array (e.g. AWS Cloud Practitioner)
-    if (student.certifications) {
+    if (demo && student.certifications) {
       for (const cert of student.certifications) {
         const inferred = this.inferSkillsFromCertificateTitle(cert.name);
         for (const s of inferred) {
@@ -253,7 +277,7 @@ export class SkillIntelligenceEngine {
           sourceType: "resume",
           sourceTitle: `Resume: ${resumeRecord.fileName}`,
           excerpt: rSkill.evidence || `Extracted from ${resumeRecord.fileName}`,
-          metric: `Resume Match (${rSkill.confidence || 85}% confidence)`,
+          metric: `Resume Match (${rSkill.confidence ?? 0}% confidence)`,
           timestamp: resumeRecord.uploadedAt,
           verified: false,
         });
@@ -281,8 +305,9 @@ export class SkillIntelligenceEngine {
 
     // --- Source 5: Proctored Assessments ---
     for (const assess of assessments) {
-      if (assess.passed !== false && (assess.candidateScore || 0) >= (assess.passingScore || 70)) {
-        const associatedSkills = this.inferSkillsFromAssessmentName(assess.assessmentName);
+      if (demo ? assess.passed !== false && (assess.candidateScore || 0) >= (assess.passingScore || 70)
+        : assess.candidateScore != null && assess.maxScore > 0 && assess.candidateScore >= 0 && assess.candidateScore <= assess.maxScore) {
+        const associatedSkills = demo ? this.inferSkillsFromAssessmentName(assess.assessmentName) : this.scanTextForKnownSkills(assess.assessmentName);
         for (const aSkill of associatedSkills) {
           addEvidence(aSkill, {
             id: `ev_assess_${assess.id}_${aSkill.toLowerCase().replace(/[^a-z0-9]/g, "_")}`,
@@ -291,9 +316,9 @@ export class SkillIntelligenceEngine {
             excerpt: `Scored ${assess.candidateScore}/${assess.maxScore} (${Math.round(
               ((assess.candidateScore || 0) / (assess.maxScore || 100)) * 100
             )}%) on official proctored benchmark`,
-            metric: `Score: ${assess.candidateScore}% (Passed)`,
+            metric: "Score " + assess.candidateScore + "/" + assess.maxScore,
             timestamp: assess.date,
-            verified: true,
+            verified: demo || assess.passed === true,
           });
         }
       }
@@ -342,20 +367,26 @@ export class SkillIntelligenceEngine {
       }
 
       // Calculate confidence score (50 to 98)
-      let confidenceScore = 55;
-      if (verificationTier === "verified") {
+      let confidenceScore = 0;
+      if (demo && verificationTier === "verified") {
         confidenceScore = Math.min(92 + (evidenceList.length > 2 ? 4 : 2), 98);
-      } else if (verificationTier === "evidence-backed") {
+      } else if (demo && verificationTier === "evidence-backed") {
         const ghEvidence = evidenceList.find((e) => e.sourceType === "github");
         const projectEvidenceCount = evidenceList.filter((e) => e.sourceType === "project").length;
         confidenceScore = 72 + Math.min(projectEvidenceCount * 5, 15) + (ghEvidence ? 6 : 0);
         confidenceScore = Math.min(confidenceScore, 91);
-      } else {
+      } else if (demo) {
         confidenceScore = 60;
       }
 
       // Calculate explainable proficiency score (0 to 100)
-      const proficiency = this.calculateProficiencyScore(
+      const observed = evidenceList.filter(e => e.sourceType !== "manual");
+      const sources = new Set(observed.map(e => e.sourceType));
+      if (!demo) {
+        confidenceScore = Math.round(100 * observed.length / (observed.length + 1));
+        if ((sources.has("project") || sources.has("assessment")) && verificationTier === "self-reported") verificationTier = "evidence-backed";
+      }
+      const proficiency = !demo ? this.evidenceProficiency(observed, assessments) : this.calculateProficiencyScore(
         skillName,
         verificationTier,
         evidenceList,
@@ -363,17 +394,18 @@ export class SkillIntelligenceEngine {
       );
 
       // Trend percentage (+5% to +15% based on activity recency and proficiency)
-      const trendPercentage = this.calculateTrend(skillName, proficiency, evidenceList);
+      const trendPercentage = demo ? this.calculateTrend(skillName, proficiency, evidenceList) : 0;
 
       // Calculate tasks count (represents associated projects, test sections, or practical tasks)
       let tasksCount = Math.max(
         evidenceList.filter((e) => e.sourceType === "project" || e.sourceType === "assessment").length,
         1
       );
-      if (skillName === "JavaScript" || skillName === "React") {
+      if (demo && (skillName === "JavaScript" || skillName === "React")) {
         tasksCount = 2;
       }
 
+      if (!demo) tasksCount = observed.filter(e => e.sourceType === "project" || e.sourceType === "assessment").length;
       // Primary source summary
       const uniqueSources = Array.from(new Set(evidenceList.map((e) => e.sourceType)));
       const primarySource = this.formatPrimarySource(uniqueSources);
@@ -399,6 +431,7 @@ export class SkillIntelligenceEngine {
     // Sort skills:
     // Technical first, then by proficiency descending
     compiledSkills.sort((a, b) => {
+      if (!demo) return b.proficiency - a.proficiency;
       // Prioritize key reference skills: JavaScript, React, TypeScript, System Design, Algorithms
       const referencePrio: Record<string, number> = {
         JavaScript: 100,
@@ -415,15 +448,14 @@ export class SkillIntelligenceEngine {
     });
 
     // Overview Stats
-    const totalSkills = compiledSkills.length || 1;
     const evaluatedSkills = compiledSkills.filter((s) => s.verificationTier !== "self-reported");
     const baselineAverage =
       evaluatedSkills.length > 0
         ? Math.round(evaluatedSkills.reduce((sum, s) => sum + s.proficiency, 0) / evaluatedSkills.length)
-        : 82;
-    const overallProgress = Math.max(baselineAverage, 82);
-    const monthlyImprovement = 7;
-    const allCertCount = Math.max(certificates.length + (student.certifications?.length || 0), 5);
+        : 0;
+    const overallProgress = demo ? Math.max(baselineAverage, 82) : baselineAverage;
+    const monthlyImprovement = demo ? 7 : 0;
+    const allCertCount = !demo ? certificates.length + (student.certifications?.length || 0) : Math.max(certificates.length + (student.certifications?.length || 0), 5);
     const certificationsCount = allCertCount;
 
     const verifiedSkillsCount = compiledSkills.filter((s) => s.verificationTier === "verified").length;
@@ -484,7 +516,7 @@ export class SkillIntelligenceEngine {
       },
       certificates: {
         totalCount: allCertCount,
-        verifiedCount: certificates.filter((c) => c.issuerVerificationStatus === "VERIFIED" || c.credentialId).length,
+        verifiedCount: certificates.filter(c => demo ? c.issuerVerificationStatus === "VERIFIED" || c.credentialId : c.verificationStatus === "VERIFIED").length,
       },
       assessments: {
         completedCount: assessments.filter((a) => a.passed !== undefined).length,
@@ -769,6 +801,16 @@ export class SkillIntelligenceEngine {
     }
 
     return { category: "Technical", subcategory: "Domain Knowledge" };
+  }
+
+  private static evidenceProficiency(items: SkillEvidenceItem[], assessments: CandidateAssessmentRecord[]) {
+    const tests = assessments.filter(a => a.maxScore > 0 && a.candidateScore != null &&
+      items.some(e => e.sourceType === "assessment" && e.id.startsWith("ev_assess_" + a.id + "_")));
+    if (tests.length) return Math.min(100, Math.round(100 * tests.reduce((sum, a) => sum + (a.candidateScore ?? 0), 0) /
+      tests.reduce((sum, a) => sum + a.maxScore, 0)));
+    // Without an assessment this measures cross-source support, not test performance.
+    const kinds = ["github", "project", "resume", "certificate"];
+    return Math.round(100 * kinds.filter(kind => items.some(e => e.sourceType === kind)).length / kinds.length);
   }
 
   private static calculateProficiencyScore(

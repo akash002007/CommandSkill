@@ -1,22 +1,22 @@
+import { internshipActions } from "@/lib/internship-actions";
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import {
   createSupabaseServerClient,
   getAuthenticatedStudent,
   isSupabaseConfigured,
 } from "@/lib/supabase/server";
-import { localAppliedInternships } from "@/lib/supabase/mock-data";
+import { isDemoWorkspace } from "@/lib/workspace-scope";
 import { requireVerifiedStudent } from "@/lib/student-access-server";
 
-export async function POST(
+async function handlePOST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     // 1. Verify Supabase Auth session and strictly validate STUDENT role
     const auth = await getAuthenticatedStudent(request);
-    const url = new URL(request.url);
-    const queryStudentId = url.searchParams.get("studentId");
-    const studentId = queryStudentId || auth.student?.id;
+    const studentId = auth.student?.id;
 
     if (!studentId) {
       return NextResponse.json(
@@ -25,6 +25,7 @@ export async function POST(
       );
     }
 
+    const { localAppliedInternships } = internshipActions(studentId);
     // 2. Authoritative Verification-Based Account Access Control (Section 6, 10, 11)
     const verificationCheck = await requireVerifiedStudent(request, studentId);
     if (!verificationCheck.authorized) {
@@ -56,7 +57,7 @@ export async function POST(
     // 3. Query Supabase Server Client only when configured
     let createdRecord: any = null;
 
-    if (isSupabaseConfigured()) {
+    if (!isDemoWorkspace() && isSupabaseConfigured()) {
       const supabase = await createSupabaseServerClient();
       try {
         // Check if existing application in Supabase
@@ -124,3 +125,5 @@ export async function POST(
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
+
+export const POST = withWorkspace(handlePOST);

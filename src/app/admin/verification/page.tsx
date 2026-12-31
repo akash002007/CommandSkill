@@ -1,4 +1,5 @@
 "use client";
+import { useAuth } from "@/context/AuthContext";
 
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import Link from "next/link";
@@ -57,6 +58,7 @@ interface VerificationMetrics {
 }
 
 export default function VerificationCenterPage() {
+  const { isDemo } = useAuth();
   const [activeTab, setActiveTab] = useState<"documents" | "accounts">("documents");
   const [filters, setFilters] = useState<VerificationFiltersState>(initialFilters);
   const [docTypeFilter, setDocTypeFilter] = useState<string>("ALL");
@@ -480,7 +482,7 @@ export default function VerificationCenterPage() {
                         <td className="py-3 px-4">
                           <div className="font-bold text-foreground">{doc.studentName || doc.userId}</div>
                           <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 flex-wrap">
-                            <span>{doc.collegeName || "Stanford University"}</span>
+                            <span>{doc.collegeName || (isDemo ? "Stanford University" : "Not provided")}</span>
                             {doc.institutionalId && (
                               <span className="font-mono px-1 py-0.2 rounded bg-muted text-[10px] text-foreground font-semibold border border-border">
                                 ID: {doc.institutionalId}

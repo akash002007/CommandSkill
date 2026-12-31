@@ -13,7 +13,10 @@ const createNextConfig = (phase) => ({
   experimental: {
     optimizePackageImports: ["lucide-react", "framer-motion"],
   },
-  headers: async () => [
+  // Dev chunks reuse filenames. Bypass older immutable copies and let Next
+  // serve fresh code on local reloads.
+  ...(phase === PHASE_DEVELOPMENT_SERVER ? { deploymentId: "local-dev" } : {}),
+  headers: async () => phase === PHASE_DEVELOPMENT_SERVER ? [] : [
     {
       source: "/_next/static/:path*",
       headers: [

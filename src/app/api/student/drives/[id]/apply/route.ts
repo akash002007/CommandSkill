@@ -1,11 +1,11 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedStudent } from "@/lib/supabase/server";
 import { submitStudentApplication } from "@/lib/recruitment-store";
 import { ServerStore } from "@/lib/server-store";
-import { defaultStudentUser } from "@/data/mock-users";
 import { requireVerifiedStudent } from "@/lib/student-access-server";
 
-export async function POST(
+async function handlePOST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -32,15 +32,7 @@ export async function POST(
 
     // Get current student profile
     let studentProfile: any = ServerStore.getStudentProfileById(auth.student.id);
-    if (!studentProfile) {
-      studentProfile = {
-        ...defaultStudentUser,
-        id: auth.student.id,
-        name: auth.student.name || defaultStudentUser.name,
-        email: auth.student.email || defaultStudentUser.email,
-        backlogs: 0,
-      };
-    }
+    if (!studentProfile) return NextResponse.json({ error: "Student profile not found." }, { status: 404 });
 
     // Submit application through the centralized recruitment store
     const result = submitStudentApplication({
@@ -67,3 +59,5 @@ export async function POST(
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
+
+export const POST = withWorkspace(handlePOST);

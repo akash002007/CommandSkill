@@ -19,41 +19,39 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
+import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 
 export default function RecruiterAnalyticsPage() {
-  const { recruiterInternships, recruiterApplicants } = useData();
+  const { isDemo } = useAuth();
+  const { recruiterInternships } = useData();
   const [timeRange, setTimeRange] = useState<"30d" | "90d" | "all">("30d");
 
   const totalViews = recruiterInternships.reduce((acc, curr) => acc + curr.viewsCount, 0);
   const totalApps = recruiterInternships.reduce((acc, curr) => acc + curr.applicationsCount, 0);
   const conversionRate = totalViews > 0 ? ((totalApps / totalViews) * 100).toFixed(1) : "0.0";
 
-  const funnelStages = [
+  const shortlisted = recruiterInternships.reduce((sum, item) => sum + item.shortlistedCount, 0);
+  const funnelStages = isDemo ? [
     { label: "Total Views", count: totalViews, pct: 100, color: "bg-blue-600" },
     { label: "Applications Received", count: totalApps, pct: 28, color: "bg-blue-600" },
     { label: "Shortlisted", count: 21, pct: 11, color: "bg-blue-600" },
     { label: "Interviews Scheduled", count: 8, pct: 4.2, color: "bg-amber-600" },
     { label: "Offers Extended", count: 4, pct: 2.1, color: "bg-emerald-600" },
+  ] : [
+    { label: "Total Views", count: totalViews, pct: totalViews ? 100 : 0, color: "bg-blue-600" },
+    { label: "Applications Received", count: totalApps, pct: Number(conversionRate), color: "bg-blue-600" },
+    { label: "Shortlisted", count: shortlisted, pct: totalViews ? Math.round(100 * shortlisted / totalViews) : 0, color: "bg-blue-600" },
   ];
 
-  const topColleges = [
+  const topColleges = isDemo ? [
     { name: "Stanford University", count: 42, pct: 22 },
     { name: "UC Berkeley", count: 38, pct: 20 },
     { name: "Carnegie Mellon University", count: 29, pct: 15 },
     { name: "MIT", count: 26, pct: 13.5 },
     { name: "University of Washington", count: 22, pct: 11.5 },
     { name: "Georgia Tech", count: 18, pct: 9.5 },
-  ];
-
-  const topSkills = [
-    { skill: "TypeScript / React", frequency: 86 },
-    { skill: "Python / PyTorch", frequency: 74 },
-    { skill: "Go / Distributed Systems", frequency: 58 },
-    { skill: "Docker / Kubernetes", frequency: 49 },
-    { skill: "Rust", frequency: 32 },
-    { skill: "Figma / UI Design", frequency: 28 },
-  ];
+  ] : [];
 
   return (
     <RoleGuard allowedRole="recruiter">
@@ -106,7 +104,7 @@ export default function RecruiterAnalyticsPage() {
               {totalViews}
             </div>
             <p className="text-[11px] text-muted-foreground mt-1 flex items-center gap-1">
-              <span className="text-emerald-500 font-semibold">+18.4%</span> vs last cohort
+              {isDemo && <><span className="text-emerald-500 font-semibold">+18.4%</span> vs last cohort</>}
             </p>
           </Card>
 
@@ -137,10 +135,10 @@ export default function RecruiterAnalyticsPage() {
               </div>
             </div>
             <div className="text-2xl sm:text-3xl font-extrabold text-foreground">
-              12.4%
+              {isDemo ? "12.4%" : "—"}
             </div>
             <p className="text-[11px] text-muted-foreground mt-1 flex items-center gap-1">
-              <span className="text-emerald-500 font-semibold">8 candidates</span> in final rounds
+              {isDemo && <><span className="text-emerald-500 font-semibold">8 candidates</span> in final rounds</>}
             </p>
           </Card>
 
@@ -154,7 +152,7 @@ export default function RecruiterAnalyticsPage() {
               </div>
             </div>
             <div className="text-2xl sm:text-3xl font-extrabold text-foreground">
-              85.0%
+              {isDemo ? "85.0%" : "—"}
             </div>
             <p className="text-[11px] text-muted-foreground mt-1">
               Acceptance on extended offers
@@ -177,7 +175,7 @@ export default function RecruiterAnalyticsPage() {
                   </p>
                 </div>
                 <Badge variant="purple" size="sm">
-                  Summer 2026
+                  {isDemo ? "Summer 2026" : "—"}
                 </Badge>
               </div>
 
@@ -221,7 +219,8 @@ export default function RecruiterAnalyticsPage() {
               </div>
 
               <div className="space-y-3 pt-1">
-                {topColleges.map((college) => (
+                {!isDemo && <p className="text-sm text-muted-foreground">No campus breakdown available.</p>}
+              {topColleges.map((college) => (
                   <div key={college.name} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-semibold text-foreground truncate mr-2">

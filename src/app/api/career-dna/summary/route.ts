@@ -1,3 +1,5 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { requireVerifiedStudent } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getGitHubConnection,
@@ -10,9 +12,11 @@ import {
   getDocumentRecordsByUserId,
 } from "@/lib/server-store";
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
+  const access = await requireVerifiedStudent(request);
+  if (!access.authorized) return access.errorResponse;
   const searchParams = request.nextUrl.searchParams;
-  const userId = searchParams.get("userId") || "std_default_01";
+  const userId = access.student.id;
 
   const connection = getGitHubConnection(userId);
   const cfConn = getCodeforcesConnection(userId);
@@ -23,7 +27,7 @@ export async function GET(request: NextRequest) {
   const repos = getGitHubRepositories(userId);
 
   // 1. If Career DNA does not exist yet
-  if (!dna) {
+  if (!dna || (dna.scoringVersion === "evidence-v1" && !dna.analysisConfidence)) {
     if (!hasAnyConnection) {
       return NextResponse.json({
         connected: false,
@@ -59,7 +63,7 @@ export async function GET(request: NextRequest) {
   }
 
   // 5. Real Dimension & Verified Evidence counts
-  const dimensionsCount = dna.dimensions ? Object.keys(dna.dimensions).length : 7;
+  const dimensionsCount = dna.scoringVersion === "evidence-v1" && !dna.githubStats ? 0 : Object.keys(dna.dimensions || {}).length;
   const repoEvidenceCount = Array.isArray(dna.evidences) ? dna.evidences.length : 0;
   const skillEvidenceCount = Array.isArray((dna as any).skillEvidences)
     ? (dna as any).skillEvidences.length
@@ -92,7 +96,7 @@ export async function GET(request: NextRequest) {
   const ghHandle = connection?.githubUsername || "github";
   const evidenceItems = (dna.evidences || []).slice(0, 3).map((ev) => ({
     projectName: ev.repositoryName,
-    skills: ev.skill ? [ev.skill] : ["Full Stack"],
+    skills: ev.skill ? [ev.skill] : [],
     description: ev.reason,
     repositoryUrl: `https://github.com/${ghHandle}/${ev.repositoryName}`,
   }));
@@ -104,7 +108,7 @@ export async function GET(request: NextRequest) {
         projectName: p.title,
         skills: p.technologies.slice(0, 3),
         description: p.description,
-        repositoryUrl: p.githubUrl || `https://github.com/${ghHandle}`,
+        repositoryUrl: p.githubUrl || p.liveUrl || "",
       });
     });
   }
@@ -119,14 +123,14 @@ export async function GET(request: NextRequest) {
 
   const primaryStrength =
     (dna.potentialCareerDirections && dna.potentialCareerDirections[0]) ||
-    (dna.topSkills && dna.topSkills[0] ? `${dna.topSkills[0].name} Engineering` : "Software Development");
+    dna.topSkills?.[0]?.name || "";
 
   return NextResponse.json({
     connected: true,
     exists: true,
     score: dna.overallScore,
     scoreLabel,
-    analysisConfidence: dna.analysisConfidence || 85,
+    analysisConfidence: dna.analysisConfidence ?? 0,
     trend: trendStr,
     dimensionsCount,
     evidenceCount,
@@ -140,3 +144,5 @@ export async function GET(request: NextRequest) {
     lastAnalyzedAt: dna.updatedAt,
   });
 }
+
+export const GET = withWorkspace(handleGET);

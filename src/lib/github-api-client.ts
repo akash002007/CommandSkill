@@ -1,3 +1,4 @@
+import { isDemoWorkspace } from "./workspace-scope";
 import { decryptToken } from "@/lib/encryption";
 import { GitHubRepository } from "@/types";
 
@@ -143,7 +144,7 @@ export class GitHubAPIClient {
         description: raw.description,
         htmlUrl: raw.html_url,
         language: raw.language,
-        languages: Object.keys(languages).length > 0 ? languages : raw.language ? { [raw.language]: 1000 } : {},
+        languages: Object.keys(languages).length > 0 ? languages : isDemoWorkspace() && raw.language ? { [raw.language]: 1000 } : {},
         topics: Array.from(new Set([...(raw.topics || []), ...topics])),
         starsCount: raw.stargazers_count,
         forksCount: raw.forks_count,

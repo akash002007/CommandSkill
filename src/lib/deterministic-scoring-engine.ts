@@ -21,7 +21,8 @@ export class DeterministicScoringEngine {
    */
   static calculateScores(
     repositories: GitHubRepository[],
-    evidences: NormalizedEvidence[]
+    evidences: NormalizedEvidence[],
+    demo = false
   ): {
     overallScore: number;
     analysisConfidence: number;
@@ -30,6 +31,36 @@ export class DeterministicScoringEngine {
     scoringVersion: string;
     analysisVersion: string;
   } {
+    if (!demo) {
+      const originals = repositories.filter(r => !r.isFork);
+      const languages = new Set(originals.flatMap(r => [
+        ...Object.keys(r.languages || {}).filter(k => r.languages[k] > 0),
+        ...(r.language ? [r.language] : []),
+      ]));
+      const share = (check: (r: GitHubRepository) => boolean) =>
+        originals.length ? Math.round(100 * originals.filter(check).length / originals.length) : 0;
+      const documented = share(r => Boolean(r.readmeSnippet?.trim()));
+      const described = share(r => Boolean(r.description?.trim()));
+      const coded = share(r => Boolean(r.language) || Object.values(r.languages || {}).some(n => n > 0));
+      const activeMonths = new Set(originals.filter(r => r.pushedAt).map(r => r.pushedAt.slice(0, 7)));
+      const signals = (r: GitHubRepository) => [r.description, r.readmeSnippet, ...(r.topics || [])].join(" ");
+      const dimensions = {
+        technicalDepth: share(r => Object.values(r.languages || {}).some(bytes => bytes > 0)),
+        technicalBreadth: Math.round(100 * languages.size / (languages.size + 1)),
+        projectComplexity: share(r => /\b(api|database|sql|graphql|distributed|microservices|machine learning|neural network)\b/i.test(signals(r))),
+        engineeringQuality: Math.round((documented + share(r => /\b(tests?|testing|ci\/cd|pytest|jest)\b/i.test(signals(r)))) / 2),
+        projectCompleteness: Math.round((described + documented + coded) / 3),
+        problemSolving: share(r => /\b(algorithms?|optimization|data structures|solver|dynamic programming)\b/i.test(signals(r))),
+        consistency: Math.round(100 * activeMonths.size / (activeMonths.size + 1)),
+      };
+      const keys = Object.keys(SCORING_WEIGHTS) as (keyof typeof SCORING_WEIGHTS)[];
+      return {
+        dimensions, scoringWeights: SCORING_WEIGHTS,
+        overallScore: Math.round(keys.reduce((sum, key) => sum + dimensions[key] * SCORING_WEIGHTS[key], 0)),
+        analysisConfidence: Math.round((coded + described + documented) / 3),
+        scoringVersion: "evidence-v1", analysisVersion: "repository-metadata-v1",
+      };
+    }
     const nonForkRepos = repositories.filter((r) => !r.isFork);
     const repoCount = repositories.length;
     const nonForkCount = nonForkRepos.length;

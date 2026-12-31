@@ -68,15 +68,15 @@ import {
 import { useSidebar } from "@/context/SidebarContext";
 
 export default function CommunitiesPage() {
-  const { user } = useAuth();
+  const { user, isDemo } = useAuth();
   const { success, info } = useToast();
   const { openMobileDrawer } = useSidebar();
 
   // --------------------------------------------------------------------------
   // Core State: Posts & Communities
   // --------------------------------------------------------------------------
-  const [posts, setPosts] = useState<CommunityPost[]>(initialRedditPosts);
-  const [communities, setCommunities] = useState<Community[]>(structuredMockCommunities);
+  const [posts, setPosts] = useState<CommunityPost[]>(isDemo ? initialRedditPosts : []);
+  const [communities, setCommunities] = useState<Community[]>(isDemo ? structuredMockCommunities : []);
 
   // Active Navigation & Filters
   const [activeFeed, setActiveFeed] = useState<
@@ -192,7 +192,7 @@ export default function CommunitiesPage() {
 
   // Create Post Form State
   const [newPostCommunityId, setNewPostCommunityId] = useState<string>(
-    communities[0]?.id || "comm_stanford_ai"
+    communities[0]?.id || ""
   );
   const [newPostType, setNewPostType] = useState<PostType>("DISCUSSION");
   const [newPostTitle, setNewPostTitle] = useState("");
@@ -420,7 +420,7 @@ export default function CommunitiesPage() {
       id: `c_${Date.now()}`,
       postId,
       author: {
-        name: user?.name || "Alex Rivera",
+        name: user?.name || "Student",
         avatar:
           user?.avatar ||
           "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
@@ -457,7 +457,7 @@ export default function CommunitiesPage() {
       postId,
       parentId: parentCommentId,
       author: {
-        name: user?.name || "Alex Rivera",
+        name: user?.name || "Student",
         avatar:
           user?.avatar ||
           "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
@@ -525,13 +525,13 @@ export default function CommunitiesPage() {
       communitySlug: comm.slug,
       communityIcon: comm.icon,
       author: {
-        name: user?.name || "Alex Rivera",
+        name: user?.name || "Student",
         avatar:
           user?.avatar ||
           "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-        headline: "CS Junior • Stanford HAI",
+        headline: user && "headline" in user ? user.headline : "",
         isVerifiedStudent: true,
-        university: "Stanford University",
+        university: user && "university" in user ? user.university : "",
         careerDNASkills: ["Python", "Machine Learning"],
       },
       type: newPostType,
@@ -1103,7 +1103,7 @@ export default function CommunitiesPage() {
                       user?.avatar ||
                       "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"
                     }
-                    name={user?.name || "Alex Rivera"}
+                    name={user?.name || "Student"}
                     size="sm"
                   />
                   <div
@@ -1702,7 +1702,7 @@ export default function CommunitiesPage() {
                                     user?.avatar ||
                                     "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"
                                   }
-                                  name={user?.name || "Alex Rivera"}
+                                  name={user?.name || "Student"}
                                   size="xs"
                                 />
                                 <div className="flex-1 space-y-2">
@@ -2019,7 +2019,7 @@ export default function CommunitiesPage() {
                 </div>
 
                 <div className="space-y-2.5">
-                  {trendingTopics.map((topic, idx) => (
+                  {(isDemo ? trendingTopics : []).map((topic, idx) => (
                     <button
                       key={topic.id}
                       onClick={() => {

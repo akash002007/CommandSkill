@@ -32,7 +32,6 @@ import {
   Lightbulb,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { defaultStudentUser } from "@/data/mock-users";
 import {
   SkillCategory,
   SkillEvidenceItem,
@@ -494,12 +493,10 @@ export default function SkillIntelligenceWorkspace({
   onViewAll,
   customStudentId,
 }: SkillIntelligenceWorkspaceProps) {
-  const { user, updateStudentProfile } = useAuth();
-  const currentStudent: StudentProfile =
-    user && user.role === "student" ? (user as StudentProfile) : defaultStudentUser;
-  const targetStudentId = customStudentId || currentStudent.id || "student_01";
-
-  // State
+  const { user, isDemo, updateStudentProfile } = useAuth();
+  const currentStudent = user as StudentProfile | null;
+  const targetStudentId = customStudentId || currentStudent?.id || "";
+  const [loadedFor, setLoadedFor] = useState<string>();
   const [payload, setPayload] = useState<SkillIntelligencePayload>(INITIAL_FALLBACK_PAYLOAD);
   const [activeTab, setActiveTab] = useState<SkillCategory | "All">("All");
   const [searchQuery, setSearchQuery] = useState("");
@@ -523,6 +520,7 @@ export default function SkillIntelligenceWorkspace({
       if (res.ok) {
         const data: SkillIntelligencePayload = await res.json();
         setPayload(data);
+        setLoadedFor(targetStudentId);
       }
     } catch {
       // Retain current payload
@@ -564,7 +562,7 @@ export default function SkillIntelligenceWorkspace({
         if (data.payload) {
           setPayload(data.payload);
         }
-        const existing: string[] = currentStudent.skills || [];
+        const existing: string[] = currentStudent?.skills || [];
         if (!existing.some((s: string) => s.toLowerCase() === trimmed.toLowerCase())) {
           updateStudentProfile({ skills: [...existing, trimmed] });
         }
@@ -575,7 +573,7 @@ export default function SkillIntelligenceWorkspace({
         setAddError(err.error || "Failed to add skill.");
       }
     } catch {
-      const existing: string[] = currentStudent.skills || [];
+      const existing: string[] = currentStudent?.skills || [];
       if (!existing.some((s: string) => s.toLowerCase() === trimmed.toLowerCase())) {
         updateStudentProfile({ skills: [...existing, trimmed] });
       }
@@ -601,13 +599,13 @@ export default function SkillIntelligenceWorkspace({
           setPayload(data.payload);
         }
       }
-      const existing: string[] = currentStudent.skills || [];
+      const existing: string[] = currentStudent?.skills || [];
       updateStudentProfile({
         skills: existing.filter((s: string) => s.toLowerCase() !== skillName.toLowerCase()),
       });
       setSelectedSkill(null);
     } catch {
-      const existing: string[] = currentStudent.skills || [];
+      const existing: string[] = currentStudent?.skills || [];
       updateStudentProfile({
         skills: existing.filter((s: string) => s.toLowerCase() !== skillName.toLowerCase()),
       });
@@ -651,24 +649,28 @@ export default function SkillIntelligenceWorkspace({
   // Display subset for compact mode
   const displayedSkills = compact ? filteredSkills.slice(0, 6) : filteredSkills;
 
+  if (!isDemo && (!targetStudentId || targetStudentId !== loadedFor)) {
+    return <div className="p-6 text-muted-foreground">{isSyncing ? "Loading your skills…" : "No skill data available."}</div>;
+  }
+
   const sources = payload.sourcesStatus;
 
   // Real Counts for the 4 KPI Cards
-  const totalSkillsCount = payload.overview.totalSkills || payload.skills.length || 36;
+  const totalSkillsCount = payload.overview.totalSkills || payload.skills.length;
   const verifiedCount =
     payload.overview.verifiedSkillsCount !== undefined
       ? payload.overview.verifiedSkillsCount
-      : payload.skills.filter((s) => s.verificationTier === "verified").length || 28;
+      : payload.skills.filter((s) => s.verificationTier === "verified").length;
 
   const fromProjectsCount =
     payload.overview.skillsFromProjectsCount !== undefined
       ? payload.overview.skillsFromProjectsCount
-      : payload.skills.filter((s) => s.evidenceList.some((e) => e.sourceType === "project" || e.sourceType === "github")).length || 5;
+      : payload.skills.filter((s) => s.evidenceList.some((e) => e.sourceType === "project" || e.sourceType === "github")).length;
 
   const fromCertificatesCount =
     payload.overview.skillsFromCertificatesCount !== undefined
       ? payload.overview.skillsFromCertificatesCount
-      : payload.skills.filter((s) => s.evidenceList.some((e) => e.sourceType === "certificate")).length || 3;
+      : payload.skills.filter((s) => s.evidenceList.some((e) => e.sourceType === "certificate")).length;
 
   return (
     <div className="w-full space-y-6 text-slate-100">

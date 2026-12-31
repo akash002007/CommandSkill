@@ -1,3 +1,4 @@
+import { isDemoWorkspace } from "./workspace-scope";
 import { ResumeParser } from "@/lib/resume-parser";
 
 export interface ParsedCertificateData {
@@ -172,7 +173,7 @@ export class CertificateParser {
 
     const detectedSkills = candidateSkills.filter((sk) => lowerText.includes(sk.toLowerCase()));
     if (detectedSkills.length === 0) {
-      detectedSkills.push("Software Engineering");
+      if (isDemoWorkspace()) detectedSkills.push("Software Engineering");
     }
 
     return {

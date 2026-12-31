@@ -1,7 +1,8 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 
-export async function GET(
+async function handleGET(
   req: NextRequest,
   { params }: { params: Promise<{ verificationId: string }> }
 ) {
@@ -19,7 +20,7 @@ export async function GET(
   return NextResponse.json({ success: true, request });
 }
 
-export async function PATCH(
+async function handlePATCH(
   req: NextRequest,
   { params }: { params: Promise<{ verificationId: string }> }
 ) {
@@ -34,3 +35,6 @@ export async function PATCH(
   const updated = ServerStore.getVerificationRequestById(decodedId);
   return NextResponse.json({ success: true, request: updated });
 }
+
+export const GET = withWorkspace(handleGET);
+export const PATCH = withWorkspace(handlePATCH);

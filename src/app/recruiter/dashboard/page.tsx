@@ -1,12 +1,14 @@
 "use client";
 
+import { useAuth } from "@/context/AuthContext";
 import React, { useState } from "react";
 import { initialMockRecruiterApplicants } from "@/data/mock-recruiter-data";
 import { RecruiterApplicant } from "@/types";
 import { CheckCircle, XCircle } from "lucide-react";
 
 export default function RecruiterDashboard() {
-  const [applications, setApplications] = useState<RecruiterApplicant[]>(initialMockRecruiterApplicants);
+  const { isDemo } = useAuth();
+  const [applications, setApplications] = useState<RecruiterApplicant[]>(isDemo ? initialMockRecruiterApplicants : []);
   const [updating, setUpdating] = useState<string | null>(null);
 
   const updateStatus = async (id: string, newStatus: string) => {

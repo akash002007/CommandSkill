@@ -1,3 +1,4 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "crypto";
 import { LeetCodeEngine } from "@/lib/leetcode-engine";
@@ -6,7 +7,7 @@ import { getAuthenticatedUser, unauthorizedResponse } from "@/lib/auth-server";
 import { LeetCodeConnection } from "@/types";
 import { requireVerifiedStudent } from "@/lib/student-access-server";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => ({}));
     const authUser = await getAuthenticatedUser(request, body.userId);
@@ -111,3 +112,5 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export const POST = withWorkspace(handlePOST);

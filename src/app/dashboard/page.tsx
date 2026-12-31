@@ -29,7 +29,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { cn, getTimeAwareGreeting } from "@/lib/utils";
 import { CareerDNASummaryCard } from "@/components/dashboard/CareerDNASummaryCard";
-import { normalizeVerificationStatus } from "@/lib/student-access-policy";
+import { canAccessStudentFeatures, normalizeVerificationStatus } from "@/lib/student-access-policy";
 import { RejectedAccountScreen } from "@/components/shared/RejectedAccountScreen";
 import { CompanyLogo } from "@/components/shared/CompanyLogo";
 import { getClientAuthHeaders } from "@/lib/auth-client";
@@ -378,7 +378,7 @@ export default function DashboardHomePage() {
       </header>
 
       {/* Restricted Student Workspace (Manual Review) */}
-      {isUnderManualReview && (
+      {isUnderManualReview && !canAccessStudentFeatures(student) && (
         <Card className="p-5 sm:p-6 rounded-2xl bg-amber-500/10 border border-amber-500/35 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-amber-500/20 pb-3.5">
             <div className="min-w-0">

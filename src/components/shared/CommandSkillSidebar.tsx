@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { useSidebar } from "@/context/SidebarContext";
-import { isStudentVerified } from "@/lib/student-access-policy";
+import { canAccessStudentFeatures } from "@/lib/student-access-policy";
 import { useCollegeActionCounts } from "@/lib/use-college-counts";
 import { UserRole } from "@/types";
 import { RecruiterLegacySidebar } from "./sidebar/RecruiterLegacySidebar";
@@ -56,7 +56,7 @@ function ModernWorkspaceSidebar({
 
   const { pendingVerificationsCount } = useCollegeActionCounts(workspaceId === "college");
 
-  const isVerified = isStudentVerified(user);
+  const hasFeatureAccess = canAccessStudentFeatures(user);
 
   const activeApplicationsCount = useMemo(
     () =>
@@ -70,7 +70,7 @@ function ModernWorkspaceSidebar({
     () => ({
       workspace: workspaceId,
       activeRole,
-      isStudentVerified: isVerified,
+      isStudentVerified: hasFeatureAccess,
       unreadNotificationsCount,
       activeApplicationsCount,
       pendingRecruiterReviewsCount: 0,
@@ -80,7 +80,7 @@ function ModernWorkspaceSidebar({
     [
       workspaceId,
       activeRole,
-      isVerified,
+      hasFeatureAccess,
       unreadNotificationsCount,
       activeApplicationsCount,
       unreadRecruiterNotificationsCount,

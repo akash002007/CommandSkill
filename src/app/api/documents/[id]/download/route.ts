@@ -1,8 +1,10 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 import { DocumentAccessPolicy } from "@/lib/document-access-policy";
 
-export async function GET(
+async function handleGET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -35,11 +37,13 @@ export async function GET(
       );
     }
 
-    // Retrieve file buffer or fallback sample representation
-    let buffer = ServerStore.getDocumentBuffer(id);
+    const { user } = await getAuthenticatedUser(req, undefined, false);
+    if (!user || verification.userId !== user.id || !DocumentAccessPolicy.canDownloadDocument(user, doc)) {
+      return NextResponse.json({ error: "Document access denied." }, { status: 403 });
+    }
+    const buffer = ServerStore.getDocumentBuffer(id);
     if (!buffer) {
-      const fallbackContent = `%PDF-1.4\n% CommandSkill Official Verified Document\n% Document ID: ${doc.id}\n% Candidate: ${doc.studentName || doc.userId}\n% Type: ${doc.documentType}\n% Verification: ${doc.verificationStatus} (${doc.confidenceScore || 90}% confidence)\n% Verified by: ${doc.verifiedBy || "CommandSkill Verification Center"}\n\nCandidate verified credential document stream.`;
-      buffer = Buffer.from(fallbackContent, "utf-8");
+      return NextResponse.json({ error: "Original file unavailable. Please upload it again." }, { status: 404 });
     }
 
     // Audit log download
@@ -53,12 +57,14 @@ export async function GET(
       details: `Served document buffer for ${doc.fileName} (${doc.documentType}) using verified access token.`,
     });
 
-    const isInline = req.headers.get("accept")?.includes("text/html") || searchParams.get("inline") === "true";
+    const previewable = ["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(doc.mimeType);
+    const isInline = previewable && searchParams.get("inline") === "true";
 
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,
       headers: {
-        "Content-Type": doc.mimeType || "application/pdf",
+        "Content-Type": previewable ? doc.mimeType : "application/octet-stream",
+        "X-Content-Type-Options": "nosniff",
         "Content-Length": buffer.length.toString(),
         "Content-Disposition": `${isInline ? "inline" : "attachment"}; filename="${encodeURIComponent(doc.fileName)}"`,
         "Cache-Control": "private, no-cache, no-store, must-revalidate",
@@ -72,3 +78,5 @@ export async function GET(
     );
   }
 }
+
+export const GET = withWorkspace(handleGET);

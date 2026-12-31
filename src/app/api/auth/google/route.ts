@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { OAuth2Client } from "google-auth-library";
-import { ServerStore } from "@/lib/server-store";
+import { ServerStore, persistStoreToDisk } from "@/lib/server-store";
 import { signAccessToken, signRefreshToken } from "@/lib/auth-jwt";
 import { UserRole } from "@/types";
 
@@ -119,54 +119,7 @@ export async function POST(req: NextRequest) {
         );
       }
     } else {
-      // Development fallback mode: If no real Google Client ID is configured yet
-      // Decode the JWT or parse mock token safely for seamless evaluation without breaking the app
-      try {
-        if (credential.startsWith("mock_")) {
-          const parts = credential.split("_");
-          const email = parts[1] || "demo.student@university.edu";
-          googlePayload = {
-            sub: `google_mock_${Date.now()}`,
-            email: decodeURIComponent(email),
-            email_verified: true,
-            name: email.split("@")[0].replace(".", " "),
-            picture: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-          };
-        } else {
-          // Attempt standard base64 jwt payload decoding for development evaluation
-          const tokenParts = credential.split(".");
-          if (tokenParts.length === 3) {
-            const decodedJson = Buffer.from(tokenParts[1], "base64").toString("utf-8");
-            const parsed = JSON.parse(decodedJson);
-            if (!parsed.sub || !parsed.email) {
-              throw new Error("Missing required JWT claims");
-            }
-            googlePayload = {
-              sub: parsed.sub,
-              email: parsed.email,
-              email_verified: parsed.email_verified ?? true,
-              name: parsed.name || parsed.email.split("@")[0],
-              picture: parsed.picture,
-            };
-          } else {
-            return NextResponse.json(
-              {
-                success: false,
-                error: "Invalid Google credential format. Expected valid JWT ID token.",
-              },
-              { status: 400 }
-            );
-          }
-        }
-      } catch {
-        return NextResponse.json(
-          {
-            success: false,
-            error: "Unable to parse Google authentication token.",
-          },
-          { status: 400 }
-        );
-      }
+      return NextResponse.json({ success: false, error: "Google sign-in requires a configured client and verified Google credential." }, { status: 400 });
     }
 
     // 3. Find or create user via ServerStore
@@ -192,11 +145,14 @@ export async function POST(req: NextRequest) {
 
     const { user, isNewUser, redirectUrl } = authResult;
 
+    persistStoreToDisk();
     // 4. Issue CommandSkill JWT Access and Refresh Tokens
     const accessToken = await signAccessToken({
       userId: user.id,
       email: user.email,
       role: user.role,
+      company_id: "companyId" in user ? user.companyId : undefined,
+      college_id: "collegeId" in user ? user.collegeId : undefined,
       name: user.name,
       googleId: user.googleId,
       authProvider: "google",
@@ -206,6 +162,8 @@ export async function POST(req: NextRequest) {
       userId: user.id,
       email: user.email,
       role: user.role,
+      company_id: "companyId" in user ? user.companyId : undefined,
+      college_id: "collegeId" in user ? user.collegeId : undefined,
       name: user.name,
       googleId: user.googleId,
       authProvider: "google",

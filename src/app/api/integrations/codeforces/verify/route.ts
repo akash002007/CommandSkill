@@ -1,3 +1,5 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { requireVerifiedStudent } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import { getCodeforcesConnection, saveCodeforcesConnection } from "@/lib/server-store";
 import { CodeforcesApiError, CodeforcesEngine } from "@/lib/codeforces-engine";
@@ -22,7 +24,9 @@ function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
+  const access = await requireVerifiedStudent(request);
+  if (!access.authorized) return access.errorResponse;
   const startedAt = Date.now();
   try {
     const body = await request.json().catch(() => ({}));
@@ -232,3 +236,5 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export const POST = withWorkspace(handlePOST);

@@ -1,15 +1,19 @@
+import { withWorkspace } from "@/lib/workspace-route";
+import { requireVerifiedStudent } from "@/lib/student-access-server";
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { getAuthenticatedUser } from "@/lib/auth-server";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
+  const access = await requireVerifiedStudent(request);
+  if (!access.authorized) return access.errorResponse;
   const searchParams = request.nextUrl.searchParams;
   const rawUserId = searchParams.get("userId");
 
   const authUser = await getAuthenticatedUser(request, rawUserId || undefined);
-  const userId = authUser?.userId || rawUserId || "std_default_01";
+  const userId = access.student.id;
 
   const clientId = process.env.HUGGINGFACE_CLIENT_ID || "";
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
@@ -56,3 +60,5 @@ export async function GET(request: NextRequest) {
 
   return response;
 }
+
+export const GET = withWorkspace(handleGET);

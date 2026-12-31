@@ -1,14 +1,16 @@
+import { withWorkspace } from "@/lib/workspace-route";
 import { NextRequest, NextResponse } from "next/server";
 import { ServerStore } from "@/lib/server-store";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await params;
-    const { user } = await getAuthenticatedUser(req);
+    const { user } = await getAuthenticatedUser(req, undefined, false);
+    if (!user) return NextResponse.json({ success: false, error: "Sign in required." }, { status: 401 });
     const body = await req.json().catch(() => ({}));
     const reason = body?.reason as string | undefined;
 
@@ -54,3 +56,5 @@ export async function POST(
     );
   }
 }
+
+export const POST = withWorkspace(handlePOST);
